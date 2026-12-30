@@ -2,12 +2,12 @@ group = "app.choningo"
 
 patches {
     about {
-        name = "KakaoTalk Morphe Patches"
-        description = "Custom Morphe patches for KakaoTalk 26.11.1+ (ad removal, chat utilities, ghost mode, updated-profile safe)"
-        source = "https://github.com/choningo/kakaotalk-morphe-patches"
+        name = "Choningo Morphe Patches"
+        description = "Custom Morphe patches for KakaoTalk and other Android apps"
+        source = "https://github.com/choningo/choningo-morphe-patches"
         author = "choningo"
         contact = "na"
-        website = "https://github.com/choningo/kakaotalk-morphe-patches"
+        website = "https://github.com/choningo/choningo-morphe-patches"
         license = "GNU General Public License v3.0"
     }
 }
@@ -62,7 +62,7 @@ publishing {
     repositories {
         maven {
             name = "githubPackages"
-            url = uri("https://maven.pkg.github.com/choningo/kakaotalk-morphe-patches")
+            url = uri("https://maven.pkg.github.com/choningo/choningo-morphe-patches")
             credentials(PasswordCredentials::class)
         }
     }

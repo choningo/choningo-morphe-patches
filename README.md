@@ -1,11 +1,11 @@
-# KakaoTalk Morphe Patches (`26.11.1`)
+# Choningo Morphe Patches
 
-Custom Morphe Patcher 2.6.0 patch source targeting **KakaoTalk `26.11.1`** (`com.kakao.talk`), upgraded from the legacy Ample `25.7.3` KakaoTalk patch suite with full compatibility for KakaoTalk 26.x's **Updated Profiles (`friendv2`)**.
+Custom Morphe Patcher 2.6.0 patch source for **KakaoTalk (`26.11.1`)** and other Android apps.
 
 ## Morphe Manager Source
 Add this repository in **Morphe Manager**:
-- **GitHub Source**: `choningo/kakaotalk-morphe-patches`
-- Or open: `https://morphe.software/add-source?github=choningo/kakaotalk-morphe-patches`
+- **GitHub Source**: `choningo/choningo-morphe-patches`
+- Or open: `https://morphe.software/add-source?github=choningo/choningo-morphe-patches`
 
 ## Included KakaoTalk `26.11.1` Patches
 - **Ads**: Remove BizBoard ads, Remove Focus ad, Remove Native ad, Remove More tab ad, Disable Friend Feed ads (`26.x`), Hide Friends tab & updated profile ad slots
