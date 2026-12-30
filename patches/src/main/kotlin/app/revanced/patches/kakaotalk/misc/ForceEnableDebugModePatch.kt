@@ -24,6 +24,7 @@ internal object ConfigConstructorFingerprint : Fingerprint(
 val forceEnableDebugModePatch = patch(
     name = "Force enable debug mode",
     description = "Enables debug mode in KakaoTalk (Config.kt).",
+    default = false,
 ) {
     compatibleWith(COMPATIBILITY_KAKAOTALK)
 
