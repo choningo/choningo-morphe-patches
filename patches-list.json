@@ -141,6 +141,87 @@
       ]
     },
     {
+      "name": "Allow Hide on Any Chat",
+      "description": "Users with hiding privileges can hide any chat, including their own messages.",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.kakao.talk",
+          "name": "KakaoTalk",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#FEE500",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "26.11.1",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Allow reply to feed",
+      "description": "Allows swipe-replying to feed messages in chat rooms.",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.kakao.talk",
+          "name": "KakaoTalk",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#FEE500",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "26.11.1",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Bypass Moat check",
+      "description": "Prevents PaySecurityWorker Moat integrity checks from terminating the patched app.",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.kakao.talk",
+          "name": "KakaoTalk",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#FEE500",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "26.11.1",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
       "name": "Bypass getText",
       "description": "Bypasses the integrity check for getText.",
       "default": true,
@@ -157,6 +238,33 @@
           "targets": [
             {
               "version": "5.3.30",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Bypass input mention limit in non-multichat",
+      "description": "Allows initializing the mention component in non-multichat rooms.",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.kakao.talk",
+          "name": "KakaoTalk",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#FEE500",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "26.11.1",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -299,6 +407,43 @@
       "options": []
     },
     {
+      "name": "Change model",
+      "description": "Changes the reported device model string (e.g. for sub-device tablet mode).",
+      "default": false,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.kakao.talk",
+          "name": "KakaoTalk",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#FEE500",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "26.11.1",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": [
+        {
+          "key": "model",
+          "title": "Model",
+          "description": "Device model to report (e.g. SM-P610 or SM-X926N).",
+          "required": false,
+          "type": "kotlin.String",
+          "default": "SM-P610",
+          "values": null
+        }
+      ]
+    },
+    {
       "name": "Change package name",
       "description": "Appends \".revanced\" to the package name by default. For DCinside only",
       "default": false,
@@ -432,6 +577,87 @@
       "options": []
     },
     {
+      "name": "Disable 300+ unread limit (BaseChatRoom)",
+      "description": "Always show the real unread count instead of '300+' in base and silent chatroom lists.",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.kakao.talk",
+          "name": "KakaoTalk",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#FEE500",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "26.11.1",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Disable 300+ unread limit (OpenChatRoom)",
+      "description": "Always show the real unread count instead of '300+' in open chatroom lists.",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.kakao.talk",
+          "name": "KakaoTalk",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#FEE500",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "26.11.1",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Disable 99 unread limit",
+      "description": "Skip the 99-cap so unread count shows the full value.",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.kakao.talk",
+          "name": "KakaoTalk",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#FEE500",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "26.11.1",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
       "name": "Disable Comment Ad",
       "description": "Disables the comment ad in the app.",
       "default": true,
@@ -475,6 +701,33 @@
           "targets": [
             {
               "version": "5.3.30",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Disable Friend Feed ads",
+      "description": "Stops the KakaoTalk 26.x Friends tab feed from loading sponsored Feed/BizBoard ads and drops empty BizBoard placeholder slots while keeping Updated Profiles intact.",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.kakao.talk",
+          "name": "KakaoTalk",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#FEE500",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "26.11.1",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -591,6 +844,33 @@
           "targets": [
             {
               "version": "5.3.30",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Disable verifying signature",
+      "description": "Disables APK signature verification checks so the re-signed app can run.",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.kakao.talk",
+          "name": "KakaoTalk",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#FEE500",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "26.11.1",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -750,6 +1030,33 @@
       "options": []
     },
     {
+      "name": "Force enable debug mode",
+      "description": "Enables debug mode in KakaoTalk (Config.kt).",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.kakao.talk",
+          "name": "KakaoTalk",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#FEE500",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "26.11.1",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
       "name": "Gallery watch mode",
       "description": "Keeps gallery auto-refresh active, highlights newly arrived posts, and optionally alerts with sound or vibration while the gallery is open.",
       "default": true,
@@ -777,6 +1084,33 @@
       "options": []
     },
     {
+      "name": "Ghost Mode",
+      "description": "Prevents sending your typing/action status packets to the other party.",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.kakao.talk",
+          "name": "KakaoTalk",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#FEE500",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "26.11.1",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
       "name": "Hide DC official notices",
       "description": "Hides official DCInside operator notices from gallery notice lists.",
       "default": true,
@@ -793,6 +1127,33 @@
           "targets": [
             {
               "version": "5.3.30",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Hide Friends tab & updated profile ad slots",
+      "description": "Collapses empty BizBoard and ad banner slots in the Friends tab, Feed, and Updated Profile views so no blank space remains while preserving Updated Profiles.",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.kakao.talk",
+          "name": "KakaoTalk",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#FEE500",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "26.11.1",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -966,6 +1327,33 @@
       "options": []
     },
     {
+      "name": "Remove BizBoard ads",
+      "description": "Removes the BizBoard ad by forcing its dimensions to 0x0 and visibility to GONE in onMeasure.",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.kakao.talk",
+          "name": "KakaoTalk",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#FEE500",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "26.11.1",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
       "name": "Remove Catch ads",
       "description": "Removes the ads inserted between clips in the Catch feed by reporting no ad slots.",
       "default": true,
@@ -982,6 +1370,33 @@
           "targets": [
             {
               "version": "8.36.2",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Remove More tab ad",
+      "description": "Removes the AdBig banner card from the More tab UI.",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.kakao.talk",
+          "name": "KakaoTalk",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#FEE500",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "26.11.1",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -1063,6 +1478,33 @@
           "targets": [
             {
               "version": "8.36.2",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Remove focus ad",
+      "description": "Removes Focus ads loaded via AdFit FocusAdLoader.",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.kakao.talk",
+          "name": "KakaoTalk",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#FEE500",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "26.11.1",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -1209,6 +1651,60 @@
       "options": []
     },
     {
+      "name": "Remove native ad",
+      "description": "Removes native ads loaded via AdFit NativeAdLoader.",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.kakao.talk",
+          "name": "KakaoTalk",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#FEE500",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "26.11.1",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Remove shop tab",
+      "description": "Disables the Shopping tab from the bottom navigation bar in KakaoTalk 26.x.",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.kakao.talk",
+          "name": "KakaoTalk",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#FEE500",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "26.11.1",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
       "name": "Render big DCCon as normal size",
       "description": "Adds a setting to render big DCCon at normal DCCon size.",
       "default": true,
@@ -1279,6 +1775,33 @@
           "targets": [
             {
               "version": "5.3.30",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Show deleted messages",
+      "description": "Keeps deleted messages visible in chat logs with a [Deleted] prefix.",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.kakao.talk",
+          "name": "KakaoTalk",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#FEE500",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "26.11.1",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -1500,6 +2023,33 @@
               "version": "1.5.3",
               "versionCodes": null,
               "isExperimental": true,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Version info patch",
+      "description": "Appends '(Patched)' to the KakaoTalk version string in Settings.",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.kakao.talk",
+          "name": "KakaoTalk",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#FEE500",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "26.11.1",
+              "versionCodes": null,
+              "isExperimental": false,
               "minSdk": null,
               "description": null
             }
