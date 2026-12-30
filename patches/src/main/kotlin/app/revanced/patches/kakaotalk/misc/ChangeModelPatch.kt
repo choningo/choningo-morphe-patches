@@ -34,7 +34,7 @@ internal object ChangeModelFingerprint : Fingerprint(
 val changeModelPatch = patch(
     name = "Change model",
     description = "Changes the reported device model string (e.g. for sub-device tablet mode).",
-    use = false,
+    default = false,
 ) {
     val model by stringOption(
         key = "model",
