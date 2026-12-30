@@ -1,28 +1,29 @@
-name: Release
+name: Build and Release Morphe Patches
 
 on:
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v1.0.0)'
+        required: false
+        default: ''
   push:
     branches:
       - main
-      - dev
+
+permissions:
+  contents: write
+  packages: read
 
 jobs:
-  release:
-    name: Release
-    permissions:
-      contents: write
-      packages: write
-      id-token: write
-      attestations: write
+  build-and-release:
+    name: Build .mpp & Publish Release
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
+        uses: actions/checkout@v5
 
-      - name: Setup Java
+      - name: Setup Java 17
         uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
@@ -31,36 +32,39 @@ jobs:
       - name: Cache Gradle
         uses: burrunan/gradle-cache-action@v3
 
-      - name: Build
+      - name: Build Morphe Patches (.mpp)
         env:
+          GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: ./gradlew :patches:buildAndroid generatePatchesList clean
+        run: ./gradlew :patches:buildAndroid :patches:generatePatchesList --no-daemon
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v6
+      - name: Inspect build outputs
+        run: |
+          ls -la patches/build/libs/
+          ls -la patches-list.json || true
+
+      - name: Upload .mpp Artifact
+        uses: actions/upload-artifact@v4
         with:
-          node-version: 'lts/*'
-          cache: 'npm'
+          name: morphe-patches-bundle
+          path: |
+            patches/build/libs/patches-*.mpp
+            patches-list.json
 
-      - name: Install dependencies
-        run: npm install
-
-      - name: Import GPG key
-        uses: crazy-max/ghaction-import-gpg@v6
-        with:
-          gpg_private_key: ${{ secrets.GPG_PRIVATE_KEY }}
-          passphrase: ${{ secrets.GPG_PASSPHRASE }}
-          fingerprint: ${{ vars.GPG_FINGERPRINT }}
-
-      - name: Release
-        uses: cycjimmy/semantic-release-action@v5
-        id: release
+      - name: Publish GitHub Release
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Attest
-        if: steps.release.outputs.new_release_published == 'true'
-        uses: actions/attest-build-provenance@v3
-        with:
-          subject-name: 'Morphe Patches ${{ steps.release.outputs.new_release_git_tag }}'
-          subject-path: patches/build/libs/patches-*.mpp
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ github.event.inputs.tag }}"
+          if [ -z "$TAG" ]; then
+            TAG="v1.0.${{ github.run_number }}"
+          fi
+          MPP_FILE=$(ls patches/build/libs/patches-*.mpp | head -n 1)
+          ASSETS=("$MPP_FILE")
+          if [ -f "patches-list.json" ]; then
+            ASSETS+=("patches-list.json")
+          fi
+          gh release create "$TAG" "${ASSETS[@]}" \
+            --title "KakaoTalk Morphe Patches $TAG" \
+            --notes "Morphe patches bundle targeting KakaoTalk 26.11.1 (Updated Profiles compatible)." \
+            --latest

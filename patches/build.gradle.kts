@@ -1,13 +1,13 @@
-group = "app.ample"
+group = "app.choningo"
 
 patches {
     about {
-        name = "Ample Patches"
-        description = "Patches for Morphe"
-        source = "git@github.com:AmpleReVanced/revanced-patches"
-        author = "Ample"
+        name = "KakaoTalk Morphe Patches"
+        description = "Custom Morphe patches for KakaoTalk 26.11.1+ (ad removal, chat utilities, ghost mode, updated-profile safe)"
+        source = "https://github.com/choningo/kakaotalk-morphe-patches"
+        author = "choningo"
         contact = "na"
-        website = "na"
+        website = "https://github.com/choningo/kakaotalk-morphe-patches"
         license = "GNU General Public License v3.0"
     }
 }
@@ -62,7 +62,7 @@ publishing {
     repositories {
         maven {
             name = "githubPackages"
-            url = uri("https://maven.pkg.github.com/amplerevanced/revanced-patches")
+            url = uri("https://maven.pkg.github.com/choningo/kakaotalk-morphe-patches")
             credentials(PasswordCredentials::class)
         }
     }
