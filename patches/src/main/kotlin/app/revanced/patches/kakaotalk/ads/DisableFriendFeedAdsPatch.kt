@@ -51,11 +51,9 @@ internal object FriendFeedChipFeedAdLoadFingerprint : Fingerprint(
 )
 
 internal object FriendFeedChipItemFactoryFingerprint : Fingerprint(
-    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
     returnType = "Ljava/lang/Object;",
     filters = listOf(
         string("SLOT_ELIMINATED"),
-        string("my_timeline_content"),
     ),
     custom = { _, classDef ->
         classDef.sourceFile == "FriendFeedChipItemFactory.kt"

@@ -23,7 +23,9 @@ internal object MainTabEnumFingerprint : Fingerprint(
 )
 
 internal object MainTabConfigResolveFingerprint : Fingerprint(
-    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.STATIC),
+    filters = listOf(
+        app.morphe.patcher.fieldAccess(name = "Shopping"),
+    ),
     custom = { method, classDef ->
         classDef.sourceFile == "MainTabConfig.kt" &&
             method.parameterTypes.size == 2 &&

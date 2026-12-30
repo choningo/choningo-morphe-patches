@@ -21,7 +21,6 @@ internal object PaySecurityWorkerDoWorkFingerprint : Fingerprint(
 )
 
 internal object ListenableWorkerSuccessFingerprint : Fingerprint(
-    accessFlags = listOf(AccessFlags.PUBLIC),
     returnType = "Ljava/lang/String;",
     parameters = listOf(),
     filters = listOf(

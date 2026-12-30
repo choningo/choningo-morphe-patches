@@ -59,7 +59,7 @@ jobs:
           if [ -z "$TAG" ]; then
             TAG="v1.0.${{ github.run_number }}"
           fi
-          MPP_FILE=$(ls patches/build/libs/patches-*.mpp | head -n 1)
+          MPP_FILE=$(ls patches/build/libs/patches-*.mpp | grep -vE '-(javadoc|sources)\.mpp$' | head -n 1)
           ASSETS=("$MPP_FILE")
           if [ -f "patches-list.json" ]; then
             ASSETS+=("patches-list.json")
