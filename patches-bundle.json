@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-30T07:15:00",
-  "description": "# KakaoTalk Morphe Patches 1.1.1\n\n- Upgraded all KakaoTalk patches to **26.11.1** (`com.kakao.talk`)\n- Fixed Updated Profiles (`friendv2`) compatibility\n- Added 26.x Friend Feed / Friends tab / Updated Profile ad slot removal patches\n- 19/19 patches verified cleanly",
-  "download_url": "https://github.com/choningo/kakaotalk-morphe-patches/releases/download/v1.1.1/patches-1.6.0.mpp",
+  "created_at": "2026-12-30T18:35:00",
+  "description": "# KakaoTalk Morphe Patches 2.0.0\n\n- Dedicated KakaoTalk **26.11.1** (`com.kakao.talk`) Morphe patch source\n- Full Updated Profiles (`friendv2`) compatibility\n- 19/19 KakaoTalk patches verified cleanly",
+  "download_url": "https://github.com/choningo/kakaotalk-morphe-patches/releases/download/v2.0.0/patches-2.0.0.mpp",
   "signature_download_url": "",
-  "version": "1.1.1"
+  "version": "2.0.0"
 }

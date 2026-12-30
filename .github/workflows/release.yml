@@ -2,11 +2,6 @@ name: Build and Release Morphe Patches
 
 on:
   workflow_dispatch:
-    inputs:
-      tag:
-        description: 'Release tag (e.g. v1.0.0)'
-        required: false
-        default: ''
   push:
     branches:
       - main
@@ -38,11 +33,6 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: ./gradlew :patches:buildAndroid :patches:generatePatchesList --no-daemon
 
-      - name: Inspect build outputs
-        run: |
-          ls -la patches/build/libs/
-          ls -la patches-list.json || true
-
       - name: Upload .mpp Artifact
         uses: actions/upload-artifact@v4
         with:
@@ -55,16 +45,14 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="${{ github.event.inputs.tag }}"
-          if [ -z "$TAG" ]; then
-            TAG="v1.0.${{ github.run_number }}"
+          VERSION=$(grep '^version' gradle.properties | cut -d'=' -f2 | tr -d ' \r')
+          TAG="v${VERSION}"
+          MPP_FILE="patches/build/libs/patches-${VERSION}.mpp"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$MPP_FILE" --clobber
+          else
+            gh release create "$TAG" "$MPP_FILE" \
+              --title "KakaoTalk Morphe Patches ${TAG}" \
+              --notes "Dedicated Morphe patches bundle for KakaoTalk 26.11.1 (Updated Profiles compatible)." \
+              --latest
           fi
-          MPP_FILE=$(ls patches/build/libs/patches-*.mpp | grep -vE '-(javadoc|sources)\.mpp$' | head -n 1)
-          ASSETS=("$MPP_FILE")
-          if [ -f "patches-list.json" ]; then
-            ASSETS+=("patches-list.json")
-          fi
-          gh release create "$TAG" "${ASSETS[@]}" \
-            --title "KakaoTalk Morphe Patches $TAG" \
-            --notes "Morphe patches bundle targeting KakaoTalk 26.11.1 (Updated Profiles compatible)." \
-            --latest
