@@ -41,7 +41,6 @@ val removeShopTabPatch = patch(
     compatibleWith(COMPATIBILITY_KAKAOTALK)
 
     execute {
-        val mainTabClass = MainTabEnumFingerprint.originalClassDef.type
         val method = MainTabConfigResolveFingerprint.method
         val insns = method.instructions
 
@@ -52,9 +51,7 @@ val removeShopTabPatch = patch(
         //   return-object v2
         val shopIdx = insns.indexOfFirst { insn ->
             insn.opcode == Opcode.SGET_OBJECT &&
-                insn.getReference<FieldReference>()?.let {
-                    it.definingClass == mainTabClass && it.name == "Shopping"
-                } == true
+                insn.getReference<FieldReference>()?.name == "Shopping"
         }
         if (shopIdx <= 0) {
             throw PatchException("Could not find MainTab.Shopping reference in MainTabConfig.")
