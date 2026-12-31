@@ -76,6 +76,10 @@ public final class MorpheSettings {
         return isRemoveShopTabEnabled() ? false : isShopEnabled;
     }
 
+    public static Object guardAdTarget(Object target) {
+        return isRemoveAdsEnabled() ? null : target;
+    }
+
     public static String formatDeletedText(String original) {
         if (original == null) {
             return null;

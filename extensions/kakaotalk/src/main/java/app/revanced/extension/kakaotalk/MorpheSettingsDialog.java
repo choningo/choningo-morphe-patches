@@ -1,12 +1,18 @@
 package app.revanced.extension.kakaotalk;
 
+import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
 import android.widget.CompoundButton;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
@@ -14,8 +20,52 @@ import android.widget.TextView;
 
 public final class MorpheSettingsDialog {
     public static final String MENU_TITLE = "Morphe";
+    private static final String FAB_TAG = "morphe_settings_fab";
 
     private MorpheSettingsDialog() {}
+
+    public static void attachToActivity(Activity activity) {
+        if (activity == null) return;
+        MorpheSettings.init(activity);
+        try {
+            View contentView = activity.findViewById(android.R.id.content);
+            if (!(contentView instanceof ViewGroup)) return;
+            ViewGroup root = (ViewGroup) contentView;
+            root.post(() -> {
+                try {
+                    if (activity.isFinishing() || activity.isDestroyed()) return;
+                    if (root.findViewWithTag(FAB_TAG) != null) return;
+
+                    TextView pill = new TextView(activity);
+                    pill.setTag(FAB_TAG);
+                    pill.setText("\u2699 Morphe");
+                    pill.setTextColor(Color.WHITE);
+                    pill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+                    pill.setTypeface(null, Typeface.BOLD);
+                    pill.setGravity(Gravity.CENTER);
+                    pill.setPadding(dp(activity, 16), dp(activity, 10), dp(activity, 16), dp(activity, 10));
+
+                    GradientDrawable bg = new GradientDrawable();
+                    bg.setColor(Color.parseColor("#E6222222"));
+                    bg.setCornerRadius(dp(activity, 24));
+                    bg.setStroke(dp(activity, 1), Color.parseColor("#44FFFFFF"));
+                    pill.setBackground(bg);
+                    pill.setElevation(dp(activity, 6));
+                    pill.setOnClickListener(v -> show(activity));
+
+                    FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.WRAP_CONTENT,
+                        FrameLayout.LayoutParams.WRAP_CONTENT,
+                        Gravity.BOTTOM | Gravity.END
+                    );
+                    lp.setMargins(0, 0, dp(activity, 16), dp(activity, 72));
+                    root.addView(pill, lp);
+                } catch (Throwable ignored) {
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+    }
 
     public static boolean handleClick(Context context, String title) {
         if (MENU_TITLE.equals(title)) {

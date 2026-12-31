@@ -25,6 +25,15 @@ internal object AppOnCreateFingerprint : Fingerprint(
     },
 )
 
+internal object AdaptiveSettingOnCreateFingerprint : Fingerprint(
+    returnType = "V",
+    parameters = listOf("Landroid/os/Bundle;"),
+    custom = { method, classDef ->
+        method.name == "onCreate" &&
+            classDef.type == "Lcom/kakao/talk/activity/adaptive/setting/ui/AdaptiveSettingActivity;"
+    },
+)
+
 internal object SettingActivityBuildListFingerprint : Fingerprint(
     returnType = "Ljava/util/ArrayList;",
     filters = listOf(
@@ -60,6 +69,25 @@ val morpheSettingsPatch = patch(
                 invoke-static {p0}, $MORPHE_SETTINGS_CLASS->init(Landroid/content/Context;)V
             """.trimIndent(),
         )
+
+        // 1b. Attach floating "Morphe" settings button to modern AdaptiveSettingActivity
+        val adaptiveOnCreate = AdaptiveSettingOnCreateFingerprint.method
+        val returnVoidIndices = adaptiveOnCreate.instructions
+            .withIndex()
+            .filter { it.value.opcode == Opcode.RETURN_VOID }
+            .map { it.index }
+            .reversed()
+        if (returnVoidIndices.isEmpty()) {
+            throw PatchException("Could not find RETURN_VOID in AdaptiveSettingActivity.onCreate().")
+        }
+        for (idx in returnVoidIndices) {
+            adaptiveOnCreate.addInstructions(
+                idx,
+                """
+                    invoke-static {p0}, $MORPHE_DIALOG_CLASS->attachToActivity(Landroid/app/Activity;)V
+                """.trimIndent(),
+            )
+        }
 
         // 2. Discover exact obfuscated types for MainSettingItem, MainSettingItemType, SettingItemModel
         val buildMethod = SettingActivityBuildListFingerprint.method
