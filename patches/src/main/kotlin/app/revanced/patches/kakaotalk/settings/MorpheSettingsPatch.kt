@@ -71,23 +71,23 @@ val morpheSettingsPatch = patch(
         )
 
         // 1b. Attach floating "Morphe" settings button to modern AdaptiveSettingActivity
+        // Insert right after ComponentActivity setContent call while p0 is still live as Activity
+        // (R8 reuses p0's register later in onCreate).
         val adaptiveOnCreate = AdaptiveSettingOnCreateFingerprint.method
-        val returnVoidIndices = adaptiveOnCreate.instructions
-            .withIndex()
-            .filter { it.value.opcode == Opcode.RETURN_VOID }
-            .map { it.index }
-            .reversed()
-        if (returnVoidIndices.isEmpty()) {
-            throw PatchException("Could not find RETURN_VOID in AdaptiveSettingActivity.onCreate().")
+        val setContentIdx = adaptiveOnCreate.instructions.indexOfFirst { insn ->
+            insn.opcode == Opcode.INVOKE_STATIC &&
+                insn.getReference<MethodReference>()?.parameterTypes?.firstOrNull() ==
+                "Landroidx/activity/ComponentActivity;"
         }
-        for (idx in returnVoidIndices) {
-            adaptiveOnCreate.addInstructions(
-                idx,
-                """
-                    invoke-static {p0}, $MORPHE_DIALOG_CLASS->attachToActivity(Landroid/app/Activity;)V
-                """.trimIndent(),
-            )
+        if (setContentIdx == -1) {
+            throw PatchException("Could not find ComponentActivity setContent call in AdaptiveSettingActivity.onCreate().")
         }
+        adaptiveOnCreate.addInstructions(
+            setContentIdx + 1,
+            """
+                invoke-static {p0}, $MORPHE_DIALOG_CLASS->attachToActivity(Landroid/app/Activity;)V
+            """.trimIndent(),
+        )
 
         // 2. Discover exact obfuscated types for MainSettingItem, MainSettingItemType, SettingItemModel
         val buildMethod = SettingActivityBuildListFingerprint.method
