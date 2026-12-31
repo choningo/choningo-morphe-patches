@@ -7,6 +7,7 @@ import app.morphe.patcher.opcode
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.util.getReference
+import app.revanced.patches.kakaotalk.settings.AppOnCreateFingerprint
 import app.revanced.patches.kakaotalk.settings.MORPHE_SETTINGS_CLASS
 import app.revanced.patches.kakaotalk.settings.morpheSettingsPatch
 import app.revanced.patches.kakaotalk.shared.Constants.COMPATIBILITY_KAKAOTALK
@@ -69,6 +70,45 @@ internal object TalkBannerAdViewOnMeasureFingerprint : Fingerprint(
     },
 )
 
+internal object CommonChatRoomListSubmitFingerprint : Fingerprint(
+    returnType = "V",
+    parameters = listOf("Ljava/util/List;", "Lkotlin/jvm/functions/Function0;"),
+    custom = { _, classDef ->
+        classDef.sourceFile == "CommonChatRoomListAdapter.kt"
+    },
+)
+
+internal object AdChatItemFingerprint : Fingerprint(
+    returnType = "I",
+    parameters = listOf(),
+    custom = { method, classDef ->
+        method.name == "getBindingType" && classDef.sourceFile == "AdChatItem.kt"
+    },
+)
+
+internal object ChatListAdChatItemFingerprint : Fingerprint(
+    returnType = "I",
+    parameters = listOf(),
+    custom = { method, classDef ->
+        method.name == "getBindingType" && classDef.sourceFile == "ChatListAdChatItem.kt"
+    },
+)
+
+internal object OpenChatAdChatItemFingerprint : Fingerprint(
+    returnType = "I",
+    parameters = listOf(),
+    custom = { method, classDef ->
+        method.name == "getBindingType" && classDef.sourceFile == "OpenChatAdChatItem.kt"
+    },
+)
+
+internal object ChatRoomListAdChatBindingFingerprint : Fingerprint(
+    parameters = listOf("Landroid/view/View;"),
+    custom = { method, classDef ->
+        method.name == "a" && classDef.sourceFile == "ChatRoomListAdChatBinding.java"
+    },
+)
+
 private val COLLAPSE_VIEW_SMALI = """
     invoke-static {}, $MORPHE_SETTINGS_CLASS->isRemoveAdsEnabled()Z
     move-result v0
@@ -119,5 +159,35 @@ val removeBizBoardPatch = patch(
         BizBoardAdViewOnMeasureFingerprint.method.addInstructions(0, COLLAPSE_VIEW_SMALI)
         guardZeroLocalLoadAd(TalkBannerAdViewLoadAdFingerprint.method)
         TalkBannerAdViewOnMeasureFingerprint.method.addInstructions(0, COLLAPSE_VIEW_SMALI)
+
+        // Filter out ad RecyclerView items completely from Chat / OpenChat / SilentChat / Channel adapters
+        // so zero blank space remains where BizBoard / inline native ads used to sit.
+        val adChatItemClass = AdChatItemFingerprint.originalClassDef.type
+        val chatListAdItemClass = ChatListAdChatItemFingerprint.originalClassDef.type
+        val openChatAdItemClass = OpenChatAdChatItemFingerprint.originalClassDef.type
+        AppOnCreateFingerprint.method.addInstructions(
+            0,
+            """
+                const-class v0, $adChatItemClass
+                invoke-static {v0}, $MORPHE_SETTINGS_CLASS->registerAdItemClass(Ljava/lang/Class;)V
+                const-class v0, $chatListAdItemClass
+                invoke-static {v0}, $MORPHE_SETTINGS_CLASS->registerAdItemClass(Ljava/lang/Class;)V
+                const-class v0, $openChatAdItemClass
+                invoke-static {v0}, $MORPHE_SETTINGS_CLASS->registerAdItemClass(Ljava/lang/Class;)V
+            """.trimIndent(),
+        )
+        CommonChatRoomListSubmitFingerprint.method.addInstructions(
+            0,
+            """
+                invoke-static {p1}, $MORPHE_SETTINGS_CLASS->filterChatListAds(Ljava/util/List;)Ljava/util/List;
+                move-result-object p1
+            """.trimIndent(),
+        )
+        ChatRoomListAdChatBindingFingerprint.method.addInstructions(
+            0,
+            """
+                invoke-static {p0}, $MORPHE_SETTINGS_CLASS->collapseAdView(Landroid/view/View;)V
+            """.trimIndent(),
+        )
     }
 }

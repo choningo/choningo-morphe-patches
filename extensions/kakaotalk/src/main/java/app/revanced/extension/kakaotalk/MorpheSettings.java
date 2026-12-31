@@ -2,9 +2,18 @@ package app.revanced.extension.kakaotalk;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.view.View;
+import android.view.ViewGroup;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 public final class MorpheSettings {
     private static final String PREFS_NAME = "morphe_kakaotalk_prefs";
+    private static final Set<Class<?>> AD_ITEM_CLASSES =
+        Collections.newSetFromMap(new ConcurrentHashMap<Class<?>, Boolean>());
 
     public static final String KEY_SHOW_DELETED = "show_deleted_messages";
     public static final String KEY_GHOST_MODE = "ghost_mode";
@@ -78,6 +87,42 @@ public final class MorpheSettings {
 
     public static Object guardAdTarget(Object target) {
         return isRemoveAdsEnabled() ? null : target;
+    }
+
+    public static void registerAdItemClass(Class<?> cls) {
+        if (cls != null) {
+            AD_ITEM_CLASSES.add(cls);
+        }
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public static List filterChatListAds(List items) {
+        if (items == null || items.isEmpty() || !isRemoveAdsEnabled() || AD_ITEM_CLASSES.isEmpty()) {
+            return items;
+        }
+        ArrayList filtered = new ArrayList(items.size());
+        boolean removed = false;
+        for (Object item : items) {
+            if (item != null && AD_ITEM_CLASSES.contains(item.getClass())) {
+                removed = true;
+                continue;
+            }
+            filtered.add(item);
+        }
+        return removed ? filtered : items;
+    }
+
+    public static void collapseAdView(View view) {
+        if (view == null || !isRemoveAdsEnabled()) {
+            return;
+        }
+        view.setVisibility(View.GONE);
+        view.setMinimumHeight(0);
+        ViewGroup.LayoutParams lp = view.getLayoutParams();
+        if (lp != null) {
+            lp.height = 0;
+            view.setLayoutParams(lp);
+        }
     }
 
     public static String formatDeletedText(String original) {
