@@ -18,14 +18,47 @@ internal object LoadNativeAdFingerprint : Fingerprint(
     custom = { method, _ -> method.name == "load" },
 )
 
+internal object LoadNativeAdWithRequestFingerprint : Fingerprint(
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    returnType = "Z",
+    parameters = listOf(
+        "Lcom/kakao/adfit/ads/media/NativeAdRequest;",
+        "Lcom/kakao/adfit/ads/media/NativeAdLoader\$AdLoadWithRequestListener;",
+    ),
+    custom = { method, classDef ->
+        method.name == "load" && classDef.type == "Lcom/kakao/adfit/ads/media/NativeAdLoader;"
+    },
+)
+
+internal object TalkNativeAdProviderFirstLoadFingerprint : Fingerprint(
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    returnType = "V",
+    parameters = listOf(),
+    custom = { method, classDef ->
+        method.name == "firstLoad" && classDef.type == "Lcom/kakao/adfit/ads/talk/TalkNativeAdProvider;"
+    },
+)
+
+internal object TalkNativeAdProviderLoadFingerprint : Fingerprint(
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    returnType = "V",
+    parameters = listOf(),
+    custom = { method, classDef ->
+        method.name == "load" && classDef.type == "Lcom/kakao/adfit/ads/talk/TalkNativeAdProvider;"
+    },
+)
+
 @Suppress("unused")
 val removeNativeAdPatch = patch(
     name = "Remove native ad",
-    description = "Removes native ads loaded via AdFit NativeAdLoader.",
+    description = "Removes native and chat-list ads loaded via AdFit NativeAdLoader and TalkNativeAdProvider.",
 ) {
     compatibleWith(COMPATIBILITY_KAKAOTALK)
 
     execute {
         LoadNativeAdFingerprint.method.returnEarly(true)
+        LoadNativeAdWithRequestFingerprint.method.returnEarly(false)
+        TalkNativeAdProviderFirstLoadFingerprint.method.returnEarly()
+        TalkNativeAdProviderLoadFingerprint.method.returnEarly()
     }
 }
