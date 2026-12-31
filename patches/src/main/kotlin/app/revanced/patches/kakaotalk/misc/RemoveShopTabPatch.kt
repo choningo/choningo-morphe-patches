@@ -1,15 +1,16 @@
 package app.revanced.patches.kakaotalk.misc
 
 import app.morphe.patcher.Fingerprint
-import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.instructions
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.util.getReference
+import app.revanced.patches.kakaotalk.settings.MORPHE_SETTINGS_CLASS
+import app.revanced.patches.kakaotalk.settings.morpheSettingsPatch
 import app.revanced.patches.kakaotalk.shared.Constants.COMPATIBILITY_KAKAOTALK
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
-import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction11n
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 
@@ -36,19 +37,15 @@ internal object MainTabConfigResolveFingerprint : Fingerprint(
 @Suppress("unused")
 val removeShopTabPatch = patch(
     name = "Remove shop tab",
-    description = "Disables the Shopping tab from the bottom navigation bar in KakaoTalk 26.x.",
+    description = "Disables the Shopping tab from the bottom navigation bar in KakaoTalk 26.x (toggleable in Morphe Settings).",
 ) {
     compatibleWith(COMPATIBILITY_KAKAOTALK)
+    dependsOn(morpheSettingsPatch)
 
     execute {
         val method = MainTabConfigResolveFingerprint.method
         val insns = method.instructions
 
-        // In MainTabConfig.a(int, Config):
-        //   iget-boolean v2, v3, Config->f:Z
-        //   if-eqz v2, :not_shopping
-        //   sget-object v2, MainTab->Shopping:MainTab
-        //   return-object v2
         val shopIdx = insns.indexOfFirst { insn ->
             insn.opcode == Opcode.SGET_OBJECT &&
                 insn.getReference<FieldReference>()?.name == "Shopping"
@@ -63,9 +60,12 @@ val removeShopTabPatch = patch(
         }
 
         val reg = (ifEqz as OneRegisterInstruction).registerA
-        method.addInstruction(
+        method.addInstructions(
             shopIdx - 1,
-            BuilderInstruction11n(Opcode.CONST_4, reg, 0x0),
+            """
+                invoke-static {v$reg}, $MORPHE_SETTINGS_CLASS->filterShopTab(Z)Z
+                move-result v$reg
+            """.trimIndent(),
         )
     }
 }

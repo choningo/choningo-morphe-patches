@@ -4,7 +4,8 @@ import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.opcode
 import app.morphe.patcher.patch.patch
-import app.morphe.patcher.util.returnEarly
+import app.revanced.patches.kakaotalk.settings.MORPHE_SETTINGS_CLASS
+import app.revanced.patches.kakaotalk.settings.morpheSettingsPatch
 import app.revanced.patches.kakaotalk.shared.Constants.COMPATIBILITY_KAKAOTALK
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
@@ -65,25 +66,38 @@ internal object TalkBannerAdViewOnMeasureFingerprint : Fingerprint(
 )
 
 private val COLLAPSE_VIEW_SMALI = """
+    invoke-static {}, $MORPHE_SETTINGS_CLASS->isRemoveAdsEnabled()Z
+    move-result v0
+    if-eqz v0, :ads_enabled_collapse
     const/4 v0, 0x0
     invoke-virtual {p0, v0, v0}, Landroid/view/View;->setMeasuredDimension(II)V
     const/16 v0, 0x8
     invoke-virtual {p0, v0}, Landroid/view/View;->setVisibility(I)V
     return-void
+    :ads_enabled_collapse
+""".trimIndent()
+
+private val SKIP_LOAD_AD_SMALI = """
+    invoke-static {}, $MORPHE_SETTINGS_CLASS->isRemoveAdsEnabled()Z
+    move-result v0
+    if-eqz v0, :ads_enabled_load
+    return-void
+    :ads_enabled_load
 """.trimIndent()
 
 @Suppress("unused")
 val removeBizBoardPatch = patch(
     name = "Remove BizBoard ads",
-    description = "Removes BizBoard and TalkBanner ads across tabs by blocking ad loads and collapsing ad views.",
+    description = "Removes BizBoard and TalkBanner ads across tabs (toggleable in Morphe Settings).",
 ) {
     compatibleWith(COMPATIBILITY_KAKAOTALK)
+    dependsOn(morpheSettingsPatch)
 
     execute {
         MeasuringBizBoardFingerprint.method.addInstructions(0, COLLAPSE_VIEW_SMALI)
-        BizBoardAdViewLoadAdFingerprint.method.returnEarly()
+        BizBoardAdViewLoadAdFingerprint.method.addInstructions(0, SKIP_LOAD_AD_SMALI)
         BizBoardAdViewOnMeasureFingerprint.method.addInstructions(0, COLLAPSE_VIEW_SMALI)
-        TalkBannerAdViewLoadAdFingerprint.method.returnEarly()
+        TalkBannerAdViewLoadAdFingerprint.method.addInstructions(0, SKIP_LOAD_AD_SMALI)
         TalkBannerAdViewOnMeasureFingerprint.method.addInstructions(0, COLLAPSE_VIEW_SMALI)
     }
 }

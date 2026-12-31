@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-31T19:35:00",
-  "description": "# Choningo Morphe Patches 2.0.3\n\n- Blocked Chat tab inline native ads (`NativeAdLoader.load(NativeAdRequest, AdLoadWithRequestListener)`)\n- Blocked Chat tab BizBoard / TalkNativeAd ads (`TalkNativeAdProvider.firstLoad/load`, `BizBoardAdView`, `TalkBannerAdView`)\n- Targets KakaoTalk **26.11.1** (`com.kakao.talk`)",
-  "download_url": "https://github.com/choningo/choningo-morphe-patches/releases/download/v2.0.3/patches-2.0.3.mpp",
+  "created_at": "2026-12-31T19:45:00",
+  "description": "# Choningo Morphe Patches 2.1.0\n\n- Added **Morphe Settings** menu inside KakaoTalk's main Settings screen to toggle patches at runtime (Show deleted messages, Ghost Mode, Remove ads, Remove shop tab, Allow reply to feed, Allow hide on any chat)\n- Fixed **Show deleted messages** bug where original message type was zeroed out instead of preserved\n- Targets KakaoTalk **26.11.1** (`com.kakao.talk`)",
+  "download_url": "https://github.com/choningo/choningo-morphe-patches/releases/download/v2.1.0/patches-2.1.0.mpp",
   "signature_download_url": "",
-  "version": "2.0.3"
+  "version": "2.1.0"
 }

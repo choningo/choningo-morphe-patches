@@ -1,9 +1,11 @@
 package app.revanced.patches.kakaotalk.ads
 
 import app.morphe.patcher.Fingerprint
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.string
-import app.morphe.patcher.util.returnEarly
+import app.revanced.patches.kakaotalk.settings.MORPHE_SETTINGS_CLASS
+import app.revanced.patches.kakaotalk.settings.morpheSettingsPatch
 import app.revanced.patches.kakaotalk.shared.Constants.COMPATIBILITY_KAKAOTALK
 import com.android.tools.smali.dexlib2.AccessFlags
 
@@ -51,14 +53,42 @@ internal object TalkNativeAdProviderLoadFingerprint : Fingerprint(
 @Suppress("unused")
 val removeNativeAdPatch = patch(
     name = "Remove native ad",
-    description = "Removes native and chat-list ads loaded via AdFit NativeAdLoader and TalkNativeAdProvider.",
+    description = "Removes native and chat-list ads loaded via AdFit NativeAdLoader and TalkNativeAdProvider (toggleable in Morphe Settings).",
 ) {
     compatibleWith(COMPATIBILITY_KAKAOTALK)
+    dependsOn(morpheSettingsPatch)
 
     execute {
-        LoadNativeAdFingerprint.method.returnEarly(true)
-        LoadNativeAdWithRequestFingerprint.method.returnEarly(false)
-        TalkNativeAdProviderFirstLoadFingerprint.method.returnEarly()
-        TalkNativeAdProviderLoadFingerprint.method.returnEarly()
+        LoadNativeAdFingerprint.method.addInstructions(
+            0,
+            """
+                invoke-static {}, $MORPHE_SETTINGS_CLASS->isRemoveAdsEnabled()Z
+                move-result v0
+                if-eqz v0, :ads_enabled_native_1
+                const/4 v0, 0x1
+                return v0
+                :ads_enabled_native_1
+            """.trimIndent(),
+        )
+        LoadNativeAdWithRequestFingerprint.method.addInstructions(
+            0,
+            """
+                invoke-static {}, $MORPHE_SETTINGS_CLASS->isRemoveAdsEnabled()Z
+                move-result v0
+                if-eqz v0, :ads_enabled_native_2
+                const/4 v0, 0x0
+                return v0
+                :ads_enabled_native_2
+            """.trimIndent(),
+        )
+        val voidGate = """
+            invoke-static {}, $MORPHE_SETTINGS_CLASS->isRemoveAdsEnabled()Z
+            move-result v0
+            if-eqz v0, :ads_enabled_talk_native
+            return-void
+            :ads_enabled_talk_native
+        """.trimIndent()
+        TalkNativeAdProviderFirstLoadFingerprint.method.addInstructions(0, voidGate)
+        TalkNativeAdProviderLoadFingerprint.method.addInstructions(0, voidGate)
     }
 }
