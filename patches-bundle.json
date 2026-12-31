@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-30T19:10:00",
-  "description": "# Choningo Morphe Patches 2.0.1\n\n- Fixed `Disable verifying signature` to also bypass `PlatformUtils` signature check (fixes `AppDelegator` init abort and chat backup restore failure)\n- Added `Bypass requestChecksums` (`AbuseDetectUtil`) patch\n- Changed `Force enable debug mode` to opt-in (`default = false`)\n- Targets KakaoTalk **26.11.1** (`com.kakao.talk`)",
-  "download_url": "https://github.com/choningo/choningo-morphe-patches/releases/download/v2.0.1/patches-2.0.1.mpp",
+  "created_at": "2026-12-31T19:25:00",
+  "description": "# Choningo Morphe Patches 2.0.2\n\n- Fixed `VerifyError` in `Show deleted messages` (`ChatLogsManager.U` register `v7` clobber) that caused chat backup restore to fail\n- Added null-safety check for non-text deleted messages\n- Targets KakaoTalk **26.11.1** (`com.kakao.talk`)",
+  "download_url": "https://github.com/choningo/choningo-morphe-patches/releases/download/v2.0.2/patches-2.0.2.mpp",
   "signature_download_url": "",
-  "version": "2.0.1"
+  "version": "2.0.2"
 }

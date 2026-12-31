@@ -82,23 +82,25 @@ val showDeletedMessagePatch = patch(
 
         // Replace `or-int/lit16 vFlag, vFlag, 0x4000` with `nop` so the deleted bit is not set,
         // and prepend "[Deleted]\u200b " to the ChatLog message text via p1.
+        // Use v0, v1, v2 (all dead at this point before k0() range call v1..v7; v7 holds live uz00).
         method.replaceInstruction(orInsnIdx, "nop")
         method.addInstructions(
             orInsnIdx + 1,
             """
                 invoke-virtual {p1}, $chatLogClass->$getTextMethod()Ljava/lang/String;
-                move-result-object v6
-                const-string v7, "[Deleted]\u200b "
-                invoke-virtual {v6, v7}, Ljava/lang/String;->startsWith(Ljava/lang/String;)Z
-                move-result v8
-                if-nez v8, :skip_deleted_prefix
-                new-instance v8, Ljava/lang/StringBuilder;
-                invoke-direct {v8}, Ljava/lang/StringBuilder;-><init>()V
-                invoke-virtual {v8, v7}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-                invoke-virtual {v8, v6}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-                invoke-virtual {v8}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
-                move-result-object v6
-                invoke-virtual {p1, v6}, $chatLogClass->$setTextMethod(Ljava/lang/String;)V
+                move-result-object v0
+                if-eqz v0, :skip_deleted_prefix
+                const-string v1, "[Deleted]\u200b "
+                invoke-virtual {v0, v1}, Ljava/lang/String;->startsWith(Ljava/lang/String;)Z
+                move-result v2
+                if-nez v2, :skip_deleted_prefix
+                new-instance v2, Ljava/lang/StringBuilder;
+                invoke-direct {v2}, Ljava/lang/StringBuilder;-><init>()V
+                invoke-virtual {v2, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+                invoke-virtual {v2, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+                invoke-virtual {v2}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+                move-result-object v0
+                invoke-virtual {p1, v0}, $chatLogClass->$setTextMethod(Ljava/lang/String;)V
                 :skip_deleted_prefix
                 const/4 v$flagReg, 0x0
             """.trimIndent(),
