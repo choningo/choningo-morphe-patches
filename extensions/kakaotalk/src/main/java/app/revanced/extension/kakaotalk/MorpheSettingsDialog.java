@@ -4,67 +4,162 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
-import android.graphics.Color;
 import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.TypedValue;
 import android.view.Gravity;
-import android.view.View;
-import android.view.ViewGroup;
 import android.widget.CompoundButton;
-import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
+import java.lang.ref.WeakReference;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.List;
 
 public final class MorpheSettingsDialog {
     public static final String MENU_TITLE = "Morphe";
-    private static final String FAB_TAG = "morphe_settings_fab";
+    private static final String MORPHE_ITEM_KEY = "main.morphe";
+    private static volatile WeakReference<Activity> currentActivityRef;
+    private static volatile Object morpheItemProxy;
 
     private MorpheSettingsDialog() {}
 
-    public static void attachToActivity(Activity activity) {
-        if (activity == null) return;
-        MorpheSettings.init(activity);
+    public static void registerActivity(Activity activity) {
+        if (activity != null) {
+            MorpheSettings.init(activity);
+            currentActivityRef = new WeakReference<>(activity);
+        }
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public static List appendNativeItem(List items, Class<?> plainTextClass) {
+        if (items == null || items.isEmpty() || plainTextClass == null) {
+            return items;
+        }
         try {
-            View contentView = activity.findViewById(android.R.id.content);
-            if (!(contentView instanceof ViewGroup)) return;
-            ViewGroup root = (ViewGroup) contentView;
-            root.post(() -> {
+            Object sampleBasicData = null;
+            int labIndex = -1;
+            for (int i = 0; i < items.size(); i++) {
+                Object entry = items.get(i);
+                if (entry == null) continue;
                 try {
-                    if (activity.isFinishing() || activity.isDestroyed()) return;
-                    if (root.findViewWithTag(FAB_TAG) != null) return;
-
-                    TextView pill = new TextView(activity);
-                    pill.setTag(FAB_TAG);
-                    pill.setText("\u2699 Morphe");
-                    pill.setTextColor(Color.WHITE);
-                    pill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-                    pill.setTypeface(null, Typeface.BOLD);
-                    pill.setGravity(Gravity.CENTER);
-                    pill.setPadding(dp(activity, 16), dp(activity, 10), dp(activity, 16), dp(activity, 10));
-
-                    GradientDrawable bg = new GradientDrawable();
-                    bg.setColor(Color.parseColor("#E6222222"));
-                    bg.setCornerRadius(dp(activity, 24));
-                    bg.setStroke(dp(activity, 1), Color.parseColor("#44FFFFFF"));
-                    pill.setBackground(bg);
-                    pill.setElevation(dp(activity, 6));
-                    pill.setOnClickListener(v -> show(activity));
-
-                    FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                        FrameLayout.LayoutParams.WRAP_CONTENT,
-                        FrameLayout.LayoutParams.WRAP_CONTENT,
-                        Gravity.BOTTOM | Gravity.END
-                    );
-                    lp.setMargins(0, 0, dp(activity, 16), dp(activity, 72));
-                    root.addView(pill, lp);
+                    String s = entry.toString();
+                    if (s != null && s.startsWith("BasicData(")) {
+                        if (entryKeyEquals(entry, MORPHE_ITEM_KEY)) {
+                            return items;
+                        }
+                        sampleBasicData = entry;
+                        if (entryKeyEquals(entry, "main.laboratory")) {
+                            labIndex = i;
+                        }
+                    }
                 } catch (Throwable ignored) {
                 }
-            });
+            }
+            if (sampleBasicData == null) {
+                return items;
+            }
+
+            Class<?> basicDataClass = sampleBasicData.getClass();
+            Method getItemMethod = basicDataClass.getMethod("getItem");
+            Object sampleItem = getItemMethod.invoke(sampleBasicData);
+            if (sampleItem == null) return items;
+
+            Class<?>[] ifaces = sampleItem.getClass().getInterfaces();
+            if (ifaces.length == 0) return items;
+            Class<?> settingItemIface = ifaces[0];
+
+            int iconResId = (Integer) sampleItem.getClass().getMethod("getIconResId").invoke(sampleItem);
+            int titleResId = (Integer) sampleItem.getClass().getMethod("getTitleResId").invoke(sampleItem);
+
+            Object proxyItem = morpheItemProxy;
+            if (proxyItem == null || !settingItemIface.isInstance(proxyItem)) {
+                proxyItem = Proxy.newProxyInstance(
+                    settingItemIface.getClassLoader(),
+                    new Class<?>[]{settingItemIface},
+                    (proxy, method, args) -> {
+                        String name = method.getName();
+                        if ("getKey".equals(name)) return MORPHE_ITEM_KEY;
+                        if ("getIconResId".equals(name)) return iconResId;
+                        if ("getTitleResId".equals(name)) return titleResId;
+                        if ("toString".equals(name)) return "Morphe";
+                        if ("hashCode".equals(name)) return MORPHE_ITEM_KEY.hashCode();
+                        if ("equals".equals(name)) return args != null && args.length == 1 && proxy == args[0];
+                        Class<?> rt = method.getReturnType();
+                        if (rt == boolean.class) return false;
+                        if (rt == int.class) return 0;
+                        return null;
+                    }
+                );
+                morpheItemProxy = proxyItem;
+            }
+
+            Constructor<?> plainCtor = plainTextClass.getConstructor(String.class);
+            Object titleUiText = plainCtor.newInstance(MENU_TITLE);
+            Object descUiText = plainCtor.newInstance("");
+
+            Constructor<?> basicCtor = null;
+            for (Constructor<?> c : basicDataClass.getDeclaredConstructors()) {
+                if (c.getParameterTypes().length == 7) {
+                    basicCtor = c;
+                    break;
+                }
+            }
+            if (basicCtor == null) return items;
+            basicCtor.setAccessible(true);
+
+            Object morpheRow = basicCtor.newInstance(
+                proxyItem,
+                titleUiText,
+                descUiText,
+                null,
+                Boolean.TRUE,
+                null,
+                Boolean.TRUE
+            );
+
+            ArrayList result = new ArrayList(items);
+            int insertIdx = labIndex >= 0 ? labIndex + 1 : result.size();
+            result.add(insertIdx, morpheRow);
+            return result;
         } catch (Throwable ignored) {
+            return items;
         }
+    }
+
+    private static boolean entryKeyEquals(Object entry, String expectedKey) {
+        try {
+            Object item = entry.getClass().getMethod("getItem").invoke(entry);
+            if (item == null) return false;
+            Object key = item.getClass().getMethod("getKey").invoke(item);
+            return expectedKey.equals(key);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    public static boolean handleAdaptiveClick(Object settingItem) {
+        if (settingItem == null) return false;
+        boolean isMorphe = (settingItem == morpheItemProxy);
+        if (!isMorphe) {
+            try {
+                Object key = settingItem.getClass().getMethod("getKey").invoke(settingItem);
+                isMorphe = MORPHE_ITEM_KEY.equals(key);
+            } catch (Throwable ignored) {
+            }
+        }
+        if (!isMorphe) return false;
+
+        Activity activity = currentActivityRef != null ? currentActivityRef.get() : null;
+        if (activity != null && !activity.isFinishing() && !activity.isDestroyed()) {
+            new Handler(Looper.getMainLooper()).post(() -> show(activity));
+        }
+        return true;
     }
 
     public static boolean handleClick(Context context, String title) {

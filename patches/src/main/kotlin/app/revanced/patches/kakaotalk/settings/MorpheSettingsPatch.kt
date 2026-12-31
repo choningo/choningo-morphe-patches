@@ -6,13 +6,15 @@ import app.morphe.patcher.extensions.InstructionExtensions.instructions
 import app.morphe.patcher.fieldAccess
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.patch
+import app.morphe.patcher.string
 import app.morphe.patcher.util.getReference
 import app.revanced.patches.kakaotalk.shared.Constants.COMPATIBILITY_KAKAOTALK
-import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
+import com.android.tools.smali.dexlib2.iface.reference.TypeReference
 
 internal const val MORPHE_SETTINGS_CLASS = "Lapp/revanced/extension/kakaotalk/MorpheSettings;"
 internal const val MORPHE_DIALOG_CLASS = "Lapp/revanced/extension/kakaotalk/MorpheSettingsDialog;"
@@ -31,6 +33,58 @@ internal object AdaptiveSettingOnCreateFingerprint : Fingerprint(
     custom = { method, classDef ->
         method.name == "onCreate" &&
             classDef.type == "Lcom/kakao/talk/activity/adaptive/setting/ui/AdaptiveSettingActivity;"
+    },
+)
+
+internal object SettingPlainTextFingerprint : Fingerprint(
+    returnType = "Ljava/lang/String;",
+    parameters = listOf(),
+    filters = listOf(string("Plain(text=")),
+    custom = { method, classDef ->
+        method.name == "toString" && classDef.sourceFile == "SettingItemData.kt"
+    },
+)
+
+internal object SettingMainActionHandlerFingerprint : Fingerprint(
+    returnType = "Ljava/lang/Object;",
+    parameters = listOf("Ljava/lang/Object;"),
+    custom = { method, classDef ->
+        method.name == "invokeSuspend" &&
+            classDef.sourceFile == "SettingMainScreenViewModel.kt" &&
+            (method.implementation?.instructions?.count { it.opcode == Opcode.INSTANCE_OF } == 3)
+    },
+)
+
+internal object SettingMainMapperLambdaFingerprint : Fingerprint(
+    returnType = "V",
+    parameters = listOf(),
+    custom = { method, classDef ->
+        method.name == "<clinit>" &&
+            classDef.sourceFile == "SettingMainScreenViewModel.kt" &&
+            classDef.interfaces.contains("Lkotlin/jvm/functions/Function4;")
+    },
+)
+
+internal object SettingMainEmitFingerprint : Fingerprint(
+    returnType = "Ljava/lang/Object;",
+    parameters = listOf("Ljava/lang/Object;", "Lkotlin/coroutines/Continuation;"),
+    custom = { method, classDef ->
+        method.name == "emit" &&
+            classDef.sourceFile == "Emitters.kt" &&
+            method.implementation?.instructions?.any { insn ->
+                insn.opcode == Opcode.SGET_OBJECT &&
+                    insn.getReference<FieldReference>()?.type?.endsWith("\$c;") == true &&
+                    insn.getReference<FieldReference>()?.name == "C"
+            } == true &&
+            method.implementation?.instructions?.any { insn ->
+                insn.opcode == Opcode.INVOKE_STATIC &&
+                    insn.getReference<MethodReference>()?.let { ref ->
+                        ref.returnType == "Ljava/util/ArrayList;" &&
+                            ref.parameterTypes.size == 3 &&
+                            ref.parameterTypes[0] == "Ljava/util/List;" &&
+                            ref.parameterTypes[1] == "Lkotlin/jvm/functions/Function4;"
+                    } == true
+            } == true
     },
 )
 
@@ -70,9 +124,7 @@ val morpheSettingsPatch = patch(
             """.trimIndent(),
         )
 
-        // 1b. Attach floating "Morphe" settings button to modern AdaptiveSettingActivity
-        // Insert right after ComponentActivity setContent call while p0 is still live as Activity
-        // (R8 reuses p0's register later in onCreate).
+        // 1b. Register AdaptiveSettingActivity reference (for opening native Morphe dialog on row tap)
         val adaptiveOnCreate = AdaptiveSettingOnCreateFingerprint.method
         val setContentIdx = adaptiveOnCreate.instructions.indexOfFirst { insn ->
             insn.opcode == Opcode.INVOKE_STATIC &&
@@ -85,7 +137,58 @@ val morpheSettingsPatch = patch(
         adaptiveOnCreate.addInstructions(
             setContentIdx + 1,
             """
-                invoke-static {p0}, $MORPHE_DIALOG_CLASS->attachToActivity(Landroid/app/Activity;)V
+                invoke-static {p0}, $MORPHE_DIALOG_CLASS->registerActivity(Landroid/app/Activity;)V
+            """.trimIndent(),
+        )
+
+        // 1c. Inject native "Morphe" row into AdaptiveSettingActivity's SettingMainScreen item list
+        val plainTextClass = SettingPlainTextFingerprint.originalClassDef.type
+        val emitMethod = SettingMainEmitFingerprint.method
+        val emitInsns = emitMethod.instructions
+        val checkCastListIdx = emitInsns.indexOfFirst { insn ->
+            insn.opcode == Opcode.CHECK_CAST &&
+                insn.getReference<TypeReference>()?.type == "Ljava/util/List;"
+        }
+        if (checkCastListIdx == -1) {
+            throw PatchException("Could not find List check-cast in SettingMainScreen emitter.")
+        }
+        val emitListReg = (emitInsns[checkCastListIdx] as OneRegisterInstruction).registerA
+        val sgetMapperInsn = emitInsns.getOrNull(checkCastListIdx + 1)
+        if (sgetMapperInsn == null || sgetMapperInsn.opcode != Opcode.SGET_OBJECT) {
+            throw PatchException("Could not find mapper SGET_OBJECT after List check-cast in SettingMainScreen emitter.")
+        }
+        val scratchReg = (sgetMapperInsn as OneRegisterInstruction).registerA
+        emitMethod.addInstructions(
+            checkCastListIdx + 1,
+            """
+                const-class v$scratchReg, $plainTextClass
+                invoke-static {v$emitListReg, v$scratchReg}, $MORPHE_DIALOG_CLASS->appendNativeItem(Ljava/util/List;Ljava/lang/Class;)Ljava/util/List;
+                move-result-object v$emitListReg
+            """.trimIndent(),
+        )
+
+        // 1d. Intercept row click in SettingMainScreenViewModel action handler
+        val actionMethod = SettingMainActionHandlerFingerprint.method
+        val actionInsns = actionMethod.instructions
+        val firstIgetItemIdx = actionInsns.indexOfFirst { insn ->
+            insn.opcode == Opcode.IGET_OBJECT &&
+                actionInsns.getOrNull(actionInsns.indexOf(insn) - 1)?.opcode == Opcode.CHECK_CAST
+        }
+        if (firstIgetItemIdx == -1) {
+            throw PatchException("Could not find clicked SettingItem IGET_OBJECT in SettingMainScreenViewModel.")
+        }
+        val itemReg = (actionInsns[firstIgetItemIdx] as TwoRegisterInstruction).registerA
+        val firstInstanceOfIdx = actionInsns.indexOfFirst { it.opcode == Opcode.INSTANCE_OF }
+        val flagScratchReg = (actionInsns[firstInstanceOfIdx] as TwoRegisterInstruction).registerA
+        actionMethod.addInstructions(
+            firstIgetItemIdx + 1,
+            """
+                invoke-static {v$itemReg}, $MORPHE_DIALOG_CLASS->handleAdaptiveClick(Ljava/lang/Object;)Z
+                move-result v$flagScratchReg
+                if-eqz v$flagScratchReg, :not_morphe_adaptive_item
+                sget-object v$flagScratchReg, Lkotlin/Unit;->a:Lkotlin/Unit;
+                return-object v$flagScratchReg
+                :not_morphe_adaptive_item
             """.trimIndent(),
         )
 
