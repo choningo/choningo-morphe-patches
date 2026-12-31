@@ -16,6 +16,7 @@ import android.widget.Switch;
 import android.widget.TextView;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
@@ -42,36 +43,114 @@ public final class MorpheSettingsDialog {
             return items;
         }
         try {
+            // SettingMainScreen emits List<SettingPage> where Group entries have
+            // field a (UiText header) and field b (List<SettingItemData>).
+            int targetGroupIdx = -1;
+            int labRowIdx = -1;
             Object sampleBasicData = null;
-            int labIndex = -1;
-            for (int i = 0; i < items.size(); i++) {
-                Object entry = items.get(i);
-                if (entry == null) continue;
-                try {
+            Field targetListField = null;
+            Field targetHeaderField = null;
+
+            for (int g = 0; g < items.size(); g++) {
+                Object page = items.get(g);
+                if (page == null) continue;
+                Field listField = findListField(page.getClass());
+                if (listField == null) continue;
+                Object listObj = listField.get(page);
+                if (!(listObj instanceof List)) continue;
+                List groupList = (List) listObj;
+                for (int i = 0; i < groupList.size(); i++) {
+                    Object entry = groupList.get(i);
+                    if (entry == null) continue;
                     String s = entry.toString();
                     if (s != null && s.startsWith("BasicData(")) {
                         if (entryKeyEquals(entry, MORPHE_ITEM_KEY)) {
                             return items;
                         }
-                        sampleBasicData = entry;
+                        if (sampleBasicData == null || targetGroupIdx == -1) {
+                            sampleBasicData = entry;
+                            targetGroupIdx = g;
+                            targetListField = listField;
+                            targetHeaderField = findNonListField(page.getClass(), listField);
+                        }
                         if (entryKeyEquals(entry, "main.laboratory")) {
-                            labIndex = i;
+                            sampleBasicData = entry;
+                            targetGroupIdx = g;
+                            labRowIdx = i;
+                            targetListField = listField;
+                            targetHeaderField = findNonListField(page.getClass(), listField);
                         }
                     }
-                } catch (Throwable ignored) {
                 }
             }
-            if (sampleBasicData == null) {
+
+            if (sampleBasicData == null || targetGroupIdx < 0 || targetListField == null) {
                 return items;
             }
 
+            Object morpheRow = buildMorpheBasicData(sampleBasicData, plainTextClass);
+            if (morpheRow == null) {
+                return items;
+            }
+
+            Object targetGroup = items.get(targetGroupIdx);
+            List oldGroupList = (List) targetListField.get(targetGroup);
+            ArrayList newGroupList = new ArrayList(oldGroupList);
+            int insertIdx = labRowIdx >= 0 ? labRowIdx + 1 : newGroupList.size();
+            newGroupList.add(insertIdx, morpheRow);
+
+            Object headerVal = targetHeaderField != null ? targetHeaderField.get(targetGroup) : null;
+            Constructor<?> groupCtor = null;
+            for (Constructor<?> c : targetGroup.getClass().getDeclaredConstructors()) {
+                Class<?>[] pts = c.getParameterTypes();
+                if (pts.length == 2 && List.class.isAssignableFrom(pts[1])) {
+                    groupCtor = c;
+                    break;
+                }
+            }
+            if (groupCtor == null) {
+                return items;
+            }
+            groupCtor.setAccessible(true);
+            Object newGroup = groupCtor.newInstance(headerVal, newGroupList);
+
+            ArrayList result = new ArrayList(items);
+            result.set(targetGroupIdx, newGroup);
+            return result;
+        } catch (Throwable ignored) {
+            return items;
+        }
+    }
+
+    private static Field findListField(Class<?> cls) {
+        for (Field f : cls.getDeclaredFields()) {
+            if (List.class.isAssignableFrom(f.getType())) {
+                f.setAccessible(true);
+                return f;
+            }
+        }
+        return null;
+    }
+
+    private static Field findNonListField(Class<?> cls, Field exclude) {
+        for (Field f : cls.getDeclaredFields()) {
+            if (!f.equals(exclude) && !java.lang.reflect.Modifier.isStatic(f.getModifiers())) {
+                f.setAccessible(true);
+                return f;
+            }
+        }
+        return null;
+    }
+
+    private static Object buildMorpheBasicData(Object sampleBasicData, Class<?> plainTextClass) {
+        try {
             Class<?> basicDataClass = sampleBasicData.getClass();
             Method getItemMethod = basicDataClass.getMethod("getItem");
             Object sampleItem = getItemMethod.invoke(sampleBasicData);
-            if (sampleItem == null) return items;
+            if (sampleItem == null) return null;
 
             Class<?>[] ifaces = sampleItem.getClass().getInterfaces();
-            if (ifaces.length == 0) return items;
+            if (ifaces.length == 0) return null;
             Class<?> settingItemIface = ifaces[0];
 
             int iconResId = (Integer) sampleItem.getClass().getMethod("getIconResId").invoke(sampleItem);
@@ -110,10 +189,10 @@ public final class MorpheSettingsDialog {
                     break;
                 }
             }
-            if (basicCtor == null) return items;
+            if (basicCtor == null) return null;
             basicCtor.setAccessible(true);
 
-            Object morpheRow = basicCtor.newInstance(
+            return basicCtor.newInstance(
                 proxyItem,
                 titleUiText,
                 descUiText,
@@ -122,13 +201,8 @@ public final class MorpheSettingsDialog {
                 null,
                 Boolean.TRUE
             );
-
-            ArrayList result = new ArrayList(items);
-            int insertIdx = labIndex >= 0 ? labIndex + 1 : result.size();
-            result.add(insertIdx, morpheRow);
-            return result;
         } catch (Throwable ignored) {
-            return items;
+            return null;
         }
     }
 

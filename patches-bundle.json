@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-31T21:35:00",
-  "description": "# Choningo Morphe Patches 2.1.4\n\n- Integrated **Morphe** directly as a native KakaoTalk Settings row inside **AdaptiveSettingActivity** (right below 실험실), replacing the floating button\n- Extended **Show deleted messages** to cover both `DELETE_TO_ALL` and `ReplaceToFeed` deletion paths\n- Targets KakaoTalk **26.11.1** (`com.kakao.talk`)",
-  "download_url": "https://github.com/choningo/choningo-morphe-patches/releases/download/v2.1.4/patches-2.1.4.mpp",
+  "created_at": "2026-12-31T21:45:00",
+  "description": "# Choningo Morphe Patches 2.1.5\n\n- Fixed native **Morphe** row injection inside **AdaptiveSettingActivity** by properly unwrapping `SettingPage.Group` lists (places `Morphe` right below 실험실 with native KakaoTalk styling)\n- Extended **Show deleted messages** to cover both `DELETE_TO_ALL` and `ReplaceToFeed` deletion paths\n- Targets KakaoTalk **26.11.1** (`com.kakao.talk`)",
+  "download_url": "https://github.com/choningo/choningo-morphe-patches/releases/download/v2.1.5/patches-2.1.5.mpp",
   "signature_download_url": "",
-  "version": "2.1.4"
+  "version": "2.1.5"
 }
