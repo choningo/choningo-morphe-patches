@@ -18,7 +18,6 @@ internal const val MORPHE_SETTINGS_CLASS = "Lapp/revanced/extension/kakaotalk/Mo
 internal const val MORPHE_DIALOG_CLASS = "Lapp/revanced/extension/kakaotalk/MorpheSettingsDialog;"
 
 internal object AppOnCreateFingerprint : Fingerprint(
-    accessFlags = listOf(AccessFlags.PUBLIC),
     returnType = "V",
     parameters = listOf(),
     custom = { method, classDef ->
@@ -27,7 +26,6 @@ internal object AppOnCreateFingerprint : Fingerprint(
 )
 
 internal object SettingActivityBuildListFingerprint : Fingerprint(
-    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
     returnType = "Ljava/util/ArrayList;",
     filters = listOf(
         fieldAccess(name = "LABORATORY"),
@@ -39,7 +37,6 @@ internal object SettingActivityBuildListFingerprint : Fingerprint(
 )
 
 internal object MainSettingItemClickFingerprint : Fingerprint(
-    accessFlags = listOf(AccessFlags.PUBLIC),
     returnType = "V",
     parameters = listOf("Landroid/content/Context;"),
     custom = { method, classDef ->
