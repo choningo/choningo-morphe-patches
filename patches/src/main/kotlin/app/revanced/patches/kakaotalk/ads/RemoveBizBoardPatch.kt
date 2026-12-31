@@ -109,6 +109,22 @@ internal object ChatRoomListAdChatBindingFingerprint : Fingerprint(
     },
 )
 
+internal object ListAdapterSubmitListFingerprint : Fingerprint(
+    returnType = "V",
+    parameters = listOf("Ljava/util/List;"),
+    custom = { method, classDef ->
+        method.name == "submitList" && classDef.sourceFile == "ListAdapter.java"
+    },
+)
+
+internal object ListAdapterSubmitListWithCallbackFingerprint : Fingerprint(
+    returnType = "V",
+    parameters = listOf("Ljava/util/List;", "Ljava/lang/Runnable;"),
+    custom = { method, classDef ->
+        method.name == "submitList" && classDef.sourceFile == "ListAdapter.java"
+    },
+)
+
 private val COLLAPSE_VIEW_SMALI = """
     invoke-static {}, $MORPHE_SETTINGS_CLASS->isRemoveAdsEnabled()Z
     move-result v0
@@ -176,13 +192,13 @@ val removeBizBoardPatch = patch(
                 invoke-static {v0}, $MORPHE_SETTINGS_CLASS->registerAdItemClass(Ljava/lang/Class;)V
             """.trimIndent(),
         )
-        CommonChatRoomListSubmitFingerprint.method.addInstructions(
-            0,
-            """
-                invoke-static {p1}, $MORPHE_SETTINGS_CLASS->filterChatListAds(Ljava/util/List;)Ljava/util/List;
-                move-result-object p1
-            """.trimIndent(),
-        )
+        val filterChatListSmali = """
+            invoke-static {p1}, $MORPHE_SETTINGS_CLASS->filterChatListAds(Ljava/util/List;)Ljava/util/List;
+            move-result-object p1
+        """.trimIndent()
+        CommonChatRoomListSubmitFingerprint.method.addInstructions(0, filterChatListSmali)
+        ListAdapterSubmitListFingerprint.method.addInstructions(0, filterChatListSmali)
+        ListAdapterSubmitListWithCallbackFingerprint.method.addInstructions(0, filterChatListSmali)
         ChatRoomListAdChatBindingFingerprint.method.addInstructions(
             0,
             """

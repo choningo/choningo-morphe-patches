@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-31T21:58:00",
-  "description": "# Choningo Morphe Patches 2.1.6\n\n- Completely removes **Chat / OpenChat tab ad items** (`AdChatItem`, `ChatListAdChatItem`, `OpenChatAdChatItem`) from the RecyclerView adapter and collapses `ChatRoomListAdChatBinding` to 0px so **no black blank gap** remains\n- Includes native **Morphe** settings item inside KakaoTalk Settings (right below 실험실)\n- Targets KakaoTalk **26.11.1** (`com.kakao.talk`)",
-  "download_url": "https://github.com/choningo/choningo-morphe-patches/releases/download/v2.1.6/patches-2.1.6.mpp",
+  "created_at": "2026-12-31T22:12:00",
+  "description": "# Choningo Morphe Patches 2.1.7\n\n- Eliminates **OpenChat tab** top BizBoard & inline ad blank spaces by filtering ad items directly in `ListAdapter.submitList` (covers Chat, OpenChat, FolderChat, SilentChat, and Channel tabs)\n- Includes native **Morphe** settings item inside KakaoTalk Settings (right below 실험실)\n- Targets KakaoTalk **26.11.1** (`com.kakao.talk`)",
+  "download_url": "https://github.com/choningo/choningo-morphe-patches/releases/download/v2.1.7/patches-2.1.7.mpp",
   "signature_download_url": "",
-  "version": "2.1.6"
+  "version": "2.1.7"
 }
