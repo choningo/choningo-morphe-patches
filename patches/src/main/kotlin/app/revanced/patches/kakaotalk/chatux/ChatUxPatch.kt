@@ -23,15 +23,6 @@ internal object AppOnCreateForChatUxFingerprint : Fingerprint(
     },
 )
 
-internal object MediaQualityEnumFingerprint : Fingerprint(
-    returnType = "V",
-    parameters = listOf(),
-    filters = listOf(string("ORIGINAL"), string("HIGH"), string("LOW")),
-    custom = { method, classDef ->
-        method.name == "<clinit>" && classDef.sourceFile == "MediaQuality.kt"
-    },
-)
-
 internal object MediaQualityGetImageFingerprint : Fingerprint(
     parameters = listOf(),
     custom = { method, classDef ->
@@ -122,7 +113,7 @@ val chatUxPatch = patch(
         )
 
         // 1-1a. Force original media quality (image & video)
-        val qualityEnumType = MediaQualityEnumFingerprint.originalClassDef.type
+        val qualityEnumType = MediaQualityGetImageFingerprint.method.returnType
         listOf(MediaQualityGetImageFingerprint.method, MediaQualityGetVideoFingerprint.method).forEach { m ->
             m.addInstructions(
                 0,
