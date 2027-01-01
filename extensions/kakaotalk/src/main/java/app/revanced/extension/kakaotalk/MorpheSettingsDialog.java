@@ -1,35 +1,10 @@
 package app.revanced.extension.kakaotalk;
 
-import android.animation.ArgbEvaluator;
-import android.animation.ValueAnimator;
 import android.app.Activity;
-import android.app.Dialog;
 import android.content.Context;
 import android.content.Intent;
-import android.content.res.ColorStateList;
-import android.content.res.Configuration;
-import android.graphics.Canvas;
-import android.graphics.Color;
-import android.graphics.Paint;
-import android.graphics.Path;
-import android.graphics.RectF;
-import android.graphics.Typeface;
-import android.graphics.drawable.ColorDrawable;
-import android.graphics.drawable.RippleDrawable;
-import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
-import android.util.TypedValue;
-import android.view.Gravity;
-import android.view.View;
-import android.view.ViewGroup;
-import android.view.Window;
-import android.view.WindowInsets;
-import android.view.WindowInsetsController;
-import android.view.WindowManager;
-import android.view.animation.DecelerateInterpolator;
-import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Constructor;
@@ -60,8 +35,6 @@ public final class MorpheSettingsDialog {
             return items;
         }
         try {
-            // SettingMainScreen emits List<SettingPage> where Group entries have
-            // field a (UiText header) and field b (List<SettingItemData>).
             int targetGroupIdx = -1;
             int labRowIdx = -1;
             Object sampleBasicData = null;
@@ -210,13 +183,7 @@ public final class MorpheSettingsDialog {
             basicCtor.setAccessible(true);
 
             return basicCtor.newInstance(
-                proxyItem,
-                titleUiText,
-                descUiText,
-                null,
-                Boolean.TRUE,
-                null,
-                Boolean.TRUE
+                proxyItem, titleUiText, descUiText, null, Boolean.TRUE, null, Boolean.TRUE
             );
         } catch (Throwable ignored) {
             return null;
@@ -265,571 +232,356 @@ public final class MorpheSettingsDialog {
         if (context == null) return;
         MorpheSettings.init(context);
 
-        final boolean isNight = isNightMode(context);
-        final int bgColor = resolveKakaoColor(context, "daynight_white000s", isNight ? 0xFF080808 : 0xFFFFFFFF);
-        final int textPrimary = resolveKakaoColor(context, "daynight_gray900s", isNight ? 0xFFF2F2F2 : 0xFF191919);
-        final int textSecondary = resolveKakaoColor(context, "daynight_gray500s", isNight ? 0xFF828282 : 0xFF949494);
-        final int dividerColor = resolveKakaoColor(context, "setting_divider", isNight ? 0x14FFFFFF : 0x12000000);
-        final int rippleColor = resolveKakaoColor(context, "daynight_gray100a", isNight ? 0x1FFFFFFF : 0x14000000);
-        final int switchOnColor = resolveKakaoColor(context, "daynight_yellow500s", 0xFFFEE500);
-        final int switchOffColor = resolveKakaoColor(context, "daynight_gray200a", isNight ? 0x38FFFFFF : 0x24000000);
+        MorpheUiKit.PageHandle page = MorpheUiKit.createPage(context, MENU_TITLE);
 
-        final Dialog dialog = new Dialog(context, android.R.style.Theme_DeviceDefault_NoActionBar);
-        Window window = dialog.getWindow();
-        if (window != null) {
-            window.requestFeature(Window.FEATURE_NO_TITLE);
-            window.setBackgroundDrawable(new ColorDrawable(bgColor));
-            window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
-            window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-            window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
-            window.setStatusBarColor(bgColor);
-            window.setNavigationBarColor(bgColor);
+        // Section 1: 기본 패치
+        MorpheUiKit.addSectionHeader(page.container, context, page.palette, "기본 패치");
 
-            boolean lightBg = Color.luminance(bgColor) > 0.5f;
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                window.setDecorFitsSystemWindows(false);
-            } else {
-                int flags = window.getDecorView().getSystemUiVisibility();
-                if (lightBg) {
-                    flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-                    flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
-                } else {
-                    flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-                    flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
-                }
-                window.getDecorView().setSystemUiVisibility(flags);
-            }
-        }
-
-        LinearLayout root = new LinearLayout(context);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(bgColor);
-        root.setLayoutParams(new ViewGroup.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.MATCH_PARENT
-        ));
-
-        // Top App Bar (matches KakaoTalk Settings subpages)
-        LinearLayout topBar = new LinearLayout(context);
-        topBar.setOrientation(LinearLayout.HORIZONTAL);
-        topBar.setGravity(Gravity.CENTER_VERTICAL);
-        topBar.setBackgroundColor(bgColor);
-        topBar.setMinimumHeight(dp(context, 56));
-        topBar.setPadding(dp(context, 4), 0, dp(context, 16), 0);
-
-        BackArrowView backBtn = new BackArrowView(context, textPrimary);
-        backBtn.setLayoutParams(new LinearLayout.LayoutParams(dp(context, 48), dp(context, 48)));
-        backBtn.setBackground(makeRipple(rippleColor, Color.TRANSPARENT));
-        backBtn.setContentDescription("뒤로가기");
-        backBtn.setOnClickListener(v -> dialog.dismiss());
-
-        TextView titleView = new TextView(context);
-        titleView.setText(MENU_TITLE);
-        titleView.setTextColor(textPrimary);
-        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19);
-        titleView.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(
-            0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
-        );
-        titleLp.setMarginStart(dp(context, 6));
-        titleView.setLayoutParams(titleLp);
-
-        topBar.addView(backBtn);
-        topBar.addView(titleView);
-        root.addView(topBar);
-
-        // Scrollable Settings Body
-        ScrollView scroll = new ScrollView(context);
-        scroll.setFillViewport(true);
-        scroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
-        scroll.setLayoutParams(new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
-        ));
-
-        LinearLayout container = new LinearLayout(context);
-        container.setOrientation(LinearLayout.VERTICAL);
-        container.setPadding(0, dp(context, 4), 0, dp(context, 32));
-        scroll.addView(container);
-        root.addView(scroll);
-
-        // Section 1: 채팅 기능
-        addSectionHeader(container, context, "채팅 기능", textSecondary);
-
-        addToggle(container, context,
+        MorpheUiKit.addToggle(page.container, context, page.palette,
             "삭제된 메시지 보기",
             "상대가 메시지를 삭제해도 [Deleted] 표시와 함께 유지합니다.",
-            MorpheSettings.KEY_SHOW_DELETED, true,
-            textPrimary, textSecondary, rippleColor, switchOnColor, switchOffColor);
+            MorpheSettings.KEY_SHOW_DELETED, true);
 
-        addToggle(container, context,
+        MorpheUiKit.addToggle(page.container, context, page.palette,
             "고스트 모드 (입력 중 숨김)",
             "채팅방에서 입력 중(...) 상태를 상대방에게 보내지 않습니다.",
-            MorpheSettings.KEY_GHOST_MODE, true,
-            textPrimary, textSecondary, rippleColor, switchOnColor, switchOffColor);
+            MorpheSettings.KEY_GHOST_MODE, true);
 
-        addToggle(container, context,
-            "피드 메시지 답장 허용",
-            "피드형 메시지에도 스와이프 답장을 허용합니다.",
-            MorpheSettings.KEY_ALLOW_REPLY_FEED, true,
-            textPrimary, textSecondary, rippleColor, switchOnColor, switchOffColor);
-
-        addToggle(container, context,
-            "내 메시지 포함 모든 채팅 가리기",
-            "오픈채팅 가리기 권한 시 본인 메시지도 가릴 수 있습니다.",
-            MorpheSettings.KEY_ALLOW_HIDE_ANY_CHAT, true,
-            textPrimary, textSecondary, rippleColor, switchOnColor, switchOffColor);
-
-        addDivider(container, context, dividerColor);
-
-        // Section 2: 화면 및 광고
-        addSectionHeader(container, context, "화면 및 광고", textSecondary);
-
-        addToggle(container, context,
+        MorpheUiKit.addToggle(page.container, context, page.palette,
             "광고 제거",
             "비즈보드·네이티브·포커스·대화·오픈채팅 탭 광고를 차단합니다. (재시작 필요)",
-            MorpheSettings.KEY_REMOVE_ADS, true,
-            textPrimary, textSecondary, rippleColor, switchOnColor, switchOffColor);
+            MorpheSettings.KEY_REMOVE_ADS, true);
 
-        addToggle(container, context,
+        MorpheUiKit.addToggle(page.container, context, page.palette,
             "쇼핑 탭 제거",
             "하단 네비게이션에서 쇼핑 탭을 숨깁니다. (재시작 필요)",
-            MorpheSettings.KEY_REMOVE_SHOP_TAB, true,
-            textPrimary, textSecondary, rippleColor, switchOnColor, switchOffColor);
+            MorpheSettings.KEY_REMOVE_SHOP_TAB, true);
 
-        addDivider(container, context, dividerColor);
+        MorpheUiKit.addToggle(page.container, context, page.palette,
+            "피드 메시지 답장 허용",
+            "피드형 메시지에도 스와이프 답장을 허용합니다.",
+            MorpheSettings.KEY_ALLOW_REPLY_FEED, true);
+
+        MorpheUiKit.addToggle(page.container, context, page.palette,
+            "내 메시지 포함 모든 채팅 가리기",
+            "오픈채팅 가리기 권한 시 본인 메시지도 가릴 수 있습니다.",
+            MorpheSettings.KEY_ALLOW_HIDE_ANY_CHAT, true);
+
+        MorpheUiKit.addDivider(page.container, context, page.palette);
+
+        // Section 2: 세부 기능 설정 (Phase-by-phase categories)
+        MorpheUiKit.addSectionHeader(page.container, context, page.palette, "세부 기능 설정");
+
+        MorpheUiKit.addNavigationRow(page.container, context, page.palette,
+            "채팅 · 메시지 UX",
+            "원본 화질 고정, 장문 접기, 키워드 강조, 스와이프·번역, 이모티콘 정리",
+            "",
+            () -> showPhase1ChatUxPage(context));
+
+        MorpheUiKit.addDivider(page.container, context, page.palette);
 
         // Section 3: 앱 및 정보
-        addSectionHeader(container, context, "앱 및 정보", textSecondary);
+        MorpheUiKit.addSectionHeader(page.container, context, page.palette, "앱 및 정보");
 
-        addActionRow(container, context,
+        MorpheUiKit.addNavigationRow(page.container, context, page.palette,
             "카카오톡 재시작",
             "광고 제거·쇼핑 탭 변경사항을 바로 반영합니다.",
-            textPrimary, textSecondary, rippleColor,
+            "",
             () -> {
-                dialog.dismiss();
+                page.dialog.dismiss();
                 restartApp(context);
             });
 
-        addInfoRow(container, context,
+        MorpheUiKit.addInfoRow(page.container, context, page.palette,
             "항상 적용 중인 패치",
             "99+/300+ 안 읽은 수 제한 해제 · 멘션 제한 우회 · 무결성/서명 우회",
-            null, textPrimary, textSecondary);
+            null);
 
-        addInfoRow(container, context,
+        MorpheUiKit.addInfoRow(page.container, context, page.palette,
             "패치 버전",
             "Choningo Morphe Patches",
-            "v2.1.8", textPrimary, textSecondary);
+            "v2.2.0");
 
-        // Edge-to-edge WindowInsets handling (StatusBar + NavigationBar)
-        root.setOnApplyWindowInsetsListener((v, insets) -> {
-            int topInset;
-            int bottomInset;
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars());
-                topInset = bars.top;
-                bottomInset = bars.bottom;
-            } else {
-                topInset = insets.getSystemWindowInsetTop();
-                bottomInset = insets.getSystemWindowInsetBottom();
-            }
-            topBar.setPadding(dp(context, 4), topInset, dp(context, 16), 0);
-            container.setPadding(0, dp(context, 4), 0, dp(context, 32) + bottomInset);
-            return insets;
-        });
-
-        dialog.setContentView(root);
-        if (window != null) {
-            window.getDecorView().setPadding(0, 0, 0, 0);
-            window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
-        }
-        dialog.show();
-
-        // Apply light/dark system bar icon appearance and insets after show()
-        if (window != null) {
-            window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                boolean lightBg = Color.luminance(bgColor) > 0.5f;
-                WindowInsetsController controller = window.getInsetsController();
-                if (controller != null) {
-                    int appearance = lightBg
-                        ? (WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS)
-                        : 0;
-                    controller.setSystemBarsAppearance(
-                        appearance,
-                        WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-                    );
-                }
-            }
-            root.requestApplyInsets();
-        }
+        page.show();
     }
 
-    private static boolean isNightMode(Context context) {
-        int uiMode = context.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
-        return uiMode == Configuration.UI_MODE_NIGHT_YES;
-    }
+    private static void showPhase1ChatUxPage(Context context) {
+        MorpheUiKit.PageHandle page = MorpheUiKit.createPage(context, "채팅 · 메시지 UX");
 
-    private static int resolveKakaoColor(Context context, String resName, int fallbackColor) {
-        try {
-            int id = context.getResources().getIdentifier(resName, "color", context.getPackageName());
-            if (id != 0) {
-                return context.getResources().getColor(id, context.getTheme());
-            }
-        } catch (Throwable ignored) {
-        }
-        return fallbackColor;
-    }
+        // 1-1. 미디어 화질 및 자동 다운로드
+        MorpheUiKit.addSectionHeader(page.container, context, page.palette, "미디어 화질 및 다운로드");
 
-    private static RippleDrawable makeRipple(int rippleColor, int bgColor) {
-        ColorDrawable content = bgColor == Color.TRANSPARENT ? null : new ColorDrawable(bgColor);
-        ColorDrawable mask = new ColorDrawable(Color.WHITE);
-        return new RippleDrawable(ColorStateList.valueOf(rippleColor), content, mask);
-    }
+        MorpheUiKit.addToggle(page.container, context, page.palette,
+            "원본 화질 전송 기본값 고정",
+            "사진·동영상 전송 시 항상 원본 화질(ORIGINAL)을 기본으로 유지합니다.",
+            MorpheSettings.KEY_FORCE_ORIGINAL_QUALITY, false);
 
-    private static void addSectionHeader(
-        LinearLayout parent,
-        Context context,
-        String title,
-        int textColor
-    ) {
-        TextView header = new TextView(context);
-        header.setText(title);
-        header.setTextColor(textColor);
-        header.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        header.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        header.setPadding(dp(context, 20), dp(context, 16), dp(context, 20), dp(context, 6));
-        parent.addView(header);
-    }
+        MorpheUiKit.addToggle(page.container, context, page.palette,
+            "미디어 자동 다운로드 전체 차단",
+            "모든 채팅방에서 사진·파일 자동 다운로드를 차단합니다.",
+            MorpheSettings.KEY_DISABLE_AUTO_DOWNLOAD, false);
 
-    private static void addDivider(LinearLayout parent, Context context, int dividerColor) {
-        View divider = new View(context);
-        divider.setBackgroundColor(dividerColor);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            Math.max(1, dp(context, 1))
-        );
-        lp.setMargins(dp(context, 20), dp(context, 8), dp(context, 20), dp(context, 4));
-        divider.setLayoutParams(lp);
-        parent.addView(divider);
-    }
+        TextView[] excludedTrail = new TextView[1];
+        excludedTrail[0] = MorpheUiKit.addNavigationRow(page.container, context, page.palette,
+            "자동 다운로드 차단 대화방 목록",
+            "특정 대화방(방 이름 포함 키워드)만 자동 다운로드를 끕니다.",
+            MorpheSettings.getStringList(MorpheSettings.KEY_AUTO_DOWNLOAD_EXCLUDED_ROOMS).size() + "개",
+            () -> MorpheUiKit.showListManagerPage(
+                context,
+                "자동 다운로드 차단 대화방",
+                "채팅방 이름에 포함된 단어(예: 공지방, 오픈채팅)를 추가하면 해당 방에서 자동 다운로드를 차단합니다.",
+                "예: 동호회, 오픈채팅",
+                MorpheSettings.KEY_AUTO_DOWNLOAD_EXCLUDED_ROOMS,
+                () -> excludedTrail[0].setText(
+                    MorpheSettings.getStringList(MorpheSettings.KEY_AUTO_DOWNLOAD_EXCLUDED_ROOMS).size() + "개"
+                )
+            ));
 
-    private static void addToggle(
-        LinearLayout parent,
-        Context context,
-        String title,
-        String summary,
-        String key,
-        boolean defaultValue,
-        int textPrimary,
-        int textSecondary,
-        int rippleColor,
-        int switchOnColor,
-        int switchOffColor
-    ) {
-        LinearLayout row = new LinearLayout(context);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(dp(context, 64));
-        row.setPadding(dp(context, 20), dp(context, 13), dp(context, 20), dp(context, 13));
-        row.setBackground(makeRipple(rippleColor, Color.TRANSPARENT));
-        row.setClickable(true);
-        row.setFocusable(true);
+        MorpheUiKit.addDivider(page.container, context, page.palette);
 
-        LinearLayout textCol = new LinearLayout(context);
-        textCol.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams textParams = new LinearLayout.LayoutParams(
-            0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
-        );
-        textParams.setMarginEnd(dp(context, 16));
-        textCol.setLayoutParams(textParams);
+        // 1-2. 장문 / 도배 메시지 자동 접기
+        MorpheUiKit.addSectionHeader(page.container, context, page.palette, "장문 · 도배 메시지 자동 접기");
 
-        TextView tvTitle = new TextView(context);
-        tvTitle.setText(title);
-        tvTitle.setTextColor(textPrimary);
-        tvTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        tvTitle.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        MorpheUiKit.addToggle(page.container, context, page.palette,
+            "장문 메시지 자동 접기",
+            "설정한 줄 수나 글자 수를 넘는 긴 메시지를 '... 더보기'로 접어 표시합니다.",
+            MorpheSettings.KEY_FOLD_LONG_TEXT, false);
 
-        TextView tvSummary = new TextView(context);
-        tvSummary.setText(summary);
-        tvSummary.setTextColor(textSecondary);
-        tvSummary.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        tvSummary.setLineSpacing(dp(context, 2), 1f);
-        LinearLayout.LayoutParams sumLp = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        );
-        sumLp.topMargin = dp(context, 3);
-        tvSummary.setLayoutParams(sumLp);
-
-        textCol.addView(tvTitle);
-        textCol.addView(tvSummary);
-
-        KakaoToggleSwitch sw = new KakaoToggleSwitch(context, switchOnColor, switchOffColor);
-        sw.setChecked(MorpheSettings.getBoolean(key, defaultValue), false);
-        sw.setOnCheckedChangeListener(isChecked -> MorpheSettings.setBoolean(key, isChecked));
-
-        row.setOnClickListener(v -> sw.toggle());
-        row.addView(textCol);
-        row.addView(sw);
-        parent.addView(row);
-    }
-
-    private static void addActionRow(
-        LinearLayout parent,
-        Context context,
-        String title,
-        String summary,
-        int textPrimary,
-        int textSecondary,
-        int rippleColor,
-        Runnable onClick
-    ) {
-        LinearLayout row = new LinearLayout(context);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(dp(context, 60));
-        row.setPadding(dp(context, 20), dp(context, 13), dp(context, 20), dp(context, 13));
-        row.setBackground(makeRipple(rippleColor, Color.TRANSPARENT));
-        row.setClickable(true);
-        row.setFocusable(true);
-        row.setOnClickListener(v -> onClick.run());
-
-        LinearLayout textCol = new LinearLayout(context);
-        textCol.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams textParams = new LinearLayout.LayoutParams(
-            0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
-        );
-        textParams.setMarginEnd(dp(context, 12));
-        textCol.setLayoutParams(textParams);
-
-        TextView tvTitle = new TextView(context);
-        tvTitle.setText(title);
-        tvTitle.setTextColor(textPrimary);
-        tvTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        tvTitle.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
-
-        TextView tvSummary = new TextView(context);
-        tvSummary.setText(summary);
-        tvSummary.setTextColor(textSecondary);
-        tvSummary.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        LinearLayout.LayoutParams sumLp = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        );
-        sumLp.topMargin = dp(context, 3);
-        tvSummary.setLayoutParams(sumLp);
-
-        textCol.addView(tvTitle);
-        textCol.addView(tvSummary);
-
-        ChevronRightView chevron = new ChevronRightView(context, textSecondary);
-        chevron.setLayoutParams(new LinearLayout.LayoutParams(dp(context, 20), dp(context, 20)));
-
-        row.addView(textCol);
-        row.addView(chevron);
-        parent.addView(row);
-    }
-
-    private static void addInfoRow(
-        LinearLayout parent,
-        Context context,
-        String title,
-        String summary,
-        String trailingText,
-        int textPrimary,
-        int textSecondary
-    ) {
-        LinearLayout row = new LinearLayout(context);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(dp(context, 56));
-        row.setPadding(dp(context, 20), dp(context, 12), dp(context, 20), dp(context, 12));
-
-        LinearLayout textCol = new LinearLayout(context);
-        textCol.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams textParams = new LinearLayout.LayoutParams(
-            0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
-        );
-        if (trailingText != null) {
-            textParams.setMarginEnd(dp(context, 12));
-        }
-        textCol.setLayoutParams(textParams);
-
-        TextView tvTitle = new TextView(context);
-        tvTitle.setText(title);
-        tvTitle.setTextColor(textPrimary);
-        tvTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        tvTitle.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
-
-        TextView tvSummary = new TextView(context);
-        tvSummary.setText(summary);
-        tvSummary.setTextColor(textSecondary);
-        tvSummary.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        tvSummary.setLineSpacing(dp(context, 2), 1f);
-        LinearLayout.LayoutParams sumLp = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        );
-        sumLp.topMargin = dp(context, 3);
-        tvSummary.setLayoutParams(sumLp);
-
-        textCol.addView(tvTitle);
-        textCol.addView(tvSummary);
-        row.addView(textCol);
-
-        if (trailingText != null) {
-            TextView tvTrail = new TextView(context);
-            tvTrail.setText(trailingText);
-            tvTrail.setTextColor(textSecondary);
-            tvTrail.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-            row.addView(tvTrail);
-        }
-
-        parent.addView(row);
-    }
-
-    private static final class BackArrowView extends View {
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Path path = new Path();
-
-        BackArrowView(Context context, int color) {
-            super(context);
-            paint.setColor(color);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(dpF(context, 1.9f));
-            paint.setStrokeCap(Paint.Cap.ROUND);
-            paint.setStrokeJoin(Paint.Join.ROUND);
-        }
-
-        @Override
-        protected void onDraw(Canvas canvas) {
-            super.onDraw(canvas);
-            float cx = getWidth() / 2f;
-            float cy = getHeight() / 2f;
-            float len = dpF(getContext(), 9.5f);
-            float head = dpF(getContext(), 6.5f);
-
-            path.reset();
-            path.moveTo(cx + len, cy);
-            path.lineTo(cx - len + dpF(getContext(), 1f), cy);
-            path.moveTo(cx - len + head, cy - head);
-            path.lineTo(cx - len, cy);
-            path.lineTo(cx - len + head, cy + head);
-            canvas.drawPath(path, paint);
-        }
-    }
-
-    private static final class ChevronRightView extends View {
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Path path = new Path();
-
-        ChevronRightView(Context context, int color) {
-            super(context);
-            paint.setColor(color);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(dpF(context, 1.7f));
-            paint.setStrokeCap(Paint.Cap.ROUND);
-            paint.setStrokeJoin(Paint.Join.ROUND);
-        }
-
-        @Override
-        protected void onDraw(Canvas canvas) {
-            super.onDraw(canvas);
-            float cx = getWidth() / 2f;
-            float cy = getHeight() / 2f;
-            float d = dpF(getContext(), 4.5f);
-
-            path.reset();
-            path.moveTo(cx - d * 0.5f, cy - d);
-            path.lineTo(cx + d * 0.5f, cy);
-            path.lineTo(cx - d * 0.5f, cy + d);
-            canvas.drawPath(path, paint);
-        }
-    }
-
-    private static final class KakaoToggleSwitch extends View {
-        interface OnCheckedChangeListener {
-            void onCheckedChanged(boolean isChecked);
-        }
-
-        private final int onColor;
-        private final int offColor;
-        private final Paint trackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint shadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint thumbPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final RectF trackRect = new RectF();
-        private final ArgbEvaluator colorEvaluator = new ArgbEvaluator();
-        private boolean checked;
-        private float progress;
-        private ValueAnimator animator;
-        private OnCheckedChangeListener listener;
-
-        KakaoToggleSwitch(Context context, int onColor, int offColor) {
-            super(context);
-            this.onColor = onColor;
-            this.offColor = offColor;
-            this.thumbPaint.setColor(Color.WHITE);
-            this.shadowPaint.setColor(0x22000000);
-            setClickable(true);
-            setOnClickListener(v -> toggle());
-        }
-
-        void setOnCheckedChangeListener(OnCheckedChangeListener listener) {
-            this.listener = listener;
-        }
-
-        void setChecked(boolean isChecked, boolean animate) {
-            this.checked = isChecked;
-            float target = isChecked ? 1f : 0f;
-            if (animator != null) {
-                animator.cancel();
-            }
-            if (animate) {
-                animator = ValueAnimator.ofFloat(progress, target);
-                animator.setDuration(180);
-                animator.setInterpolator(new DecelerateInterpolator());
-                animator.addUpdateListener(a -> {
-                    progress = (Float) a.getAnimatedValue();
-                    invalidate();
+        final int[] lineOptions = {6, 8, 10, 12, 15, 20};
+        final String[] lineLabels = {"6줄", "8줄", "10줄", "12줄 (기본)", "15줄", "20줄"};
+        TextView[] lineTrail = new TextView[1];
+        lineTrail[0] = MorpheUiKit.addNavigationRow(page.container, context, page.palette,
+            "접기 기준 줄 수",
+            "이 줄 수를 초과하면 자동으로 접습니다.",
+            MorpheSettings.getFoldMaxLines() + "줄",
+            () -> {
+                int cur = MorpheSettings.getFoldMaxLines();
+                int sel = 3;
+                for (int i = 0; i < lineOptions.length; i++) if (lineOptions[i] == cur) sel = i;
+                MorpheUiKit.showSelectorSheet(context, "접기 기준 줄 수", lineLabels, sel, idx -> {
+                    MorpheSettings.setInt(MorpheSettings.KEY_FOLD_MAX_LINES, lineOptions[idx]);
+                    lineTrail[0].setText(lineOptions[idx] + "줄");
                 });
-                animator.start();
-            } else {
-                progress = target;
-                invalidate();
-            }
+            });
+
+        final int[] charOptions = {200, 300, 400, 600, 800, 1000};
+        final String[] charLabels = {"200자", "300자", "400자 (기본)", "600자", "800자", "1000자"};
+        TextView[] charTrail = new TextView[1];
+        charTrail[0] = MorpheUiKit.addNavigationRow(page.container, context, page.palette,
+            "접기 기준 글자 수",
+            "이 글자 수를 초과하면 자동으로 접습니다.",
+            MorpheSettings.getFoldMaxChars() + "자",
+            () -> {
+                int cur = MorpheSettings.getFoldMaxChars();
+                int sel = 2;
+                for (int i = 0; i < charOptions.length; i++) if (charOptions[i] == cur) sel = i;
+                MorpheUiKit.showSelectorSheet(context, "접기 기준 글자 수", charLabels, sel, idx -> {
+                    MorpheSettings.setInt(MorpheSettings.KEY_FOLD_MAX_CHARS, charOptions[idx]);
+                    charTrail[0].setText(charOptions[idx] + "자");
+                });
+            });
+
+        MorpheUiKit.addDivider(page.container, context, page.palette);
+
+        // 1-3. 키워드 기반 로컬 하이라이트
+        MorpheUiKit.addSectionHeader(page.container, context, page.palette, "키워드 로컬 하이라이트");
+
+        MorpheUiKit.addToggle(page.container, context, page.palette,
+            "키워드 하이라이트 활성화",
+            "설정한 단어 또는 /정규식/이 포함된 부분을 말풍선에서 강조 표시합니다.",
+            MorpheSettings.KEY_KEYWORD_HIGHLIGHT, false);
+
+        TextView[] kwTrail = new TextView[1];
+        kwTrail[0] = MorpheUiKit.addNavigationRow(page.container, context, page.palette,
+            "하이라이트 키워드 / 정규식 관리",
+            "일반 단어 또는 /정규식/ 형식으로 등록할 수 있습니다.",
+            MorpheSettings.getStringList(MorpheSettings.KEY_HIGHLIGHT_KEYWORDS).size() + "개",
+            () -> MorpheUiKit.showListManagerPage(
+                context,
+                "하이라이트 키워드",
+                "단어(예: 공지, 마감) 또는 슬래시로 감싼 정규식(예: /\\d{4}년/)을 등록하세요.",
+                "예: 공지 또는 /긴급|필독/",
+                MorpheSettings.KEY_HIGHLIGHT_KEYWORDS,
+                () -> kwTrail[0].setText(
+                    MorpheSettings.getStringList(MorpheSettings.KEY_HIGHLIGHT_KEYWORDS).size() + "개"
+                )
+            ));
+
+        final String[] colorLabels = {"카카오 옐로우", "민트 그린", "스카이 블루", "코랄 핑크"};
+        TextView[] colorTrail = new TextView[1];
+        int initColorIdx = Math.max(0, Math.min(colorLabels.length - 1, MorpheSettings.getHighlightColorIdx()));
+        colorTrail[0] = MorpheUiKit.addNavigationRow(page.container, context, page.palette,
+            "강조 색상",
+            "키워드 배경 하이라이트 색상을 선택합니다.",
+            colorLabels[initColorIdx],
+            () -> MorpheUiKit.showSelectorSheet(
+                context, "강조 색상", colorLabels, MorpheSettings.getHighlightColorIdx(), idx -> {
+                    MorpheSettings.setInt(MorpheSettings.KEY_HIGHLIGHT_COLOR_IDX, idx);
+                    colorTrail[0].setText(colorLabels[idx]);
+                }
+            ));
+
+        MorpheUiKit.addDivider(page.container, context, page.palette);
+
+        // 1-4. 이모티콘 · 링크 미리보기 조절
+        MorpheUiKit.addSectionHeader(page.container, context, page.palette, "이모티콘 · 링크 미리보기");
+
+        final int[] emoScales = {70, 80, 90, 100, 110, 120};
+        final String[] emoLabels = {"70% (작게)", "80%", "90%", "100% (기본)", "110%", "120% (크게)"};
+        TextView[] emoTrail = new TextView[1];
+        emoTrail[0] = MorpheUiKit.addNavigationRow(page.container, context, page.palette,
+            "채팅방 이모티콘 크기",
+            "채팅방에 표시되는 이모티콘 배율을 조절합니다.",
+            MorpheSettings.getEmoticonScalePct() + "%",
+            () -> {
+                int cur = MorpheSettings.getEmoticonScalePct();
+                int sel = 3;
+                for (int i = 0; i < emoScales.length; i++) if (emoScales[i] == cur) sel = i;
+                MorpheUiKit.showSelectorSheet(context, "이모티콘 크기", emoLabels, sel, idx -> {
+                    MorpheSettings.setInt(MorpheSettings.KEY_EMOTICON_SCALE_PCT, emoScales[idx]);
+                    emoTrail[0].setText(emoScales[idx] + "%");
+                });
+            });
+
+        final int[] linkScales = {75, 85, 100};
+        final String[] linkLabels = {"75% (컴팩트)", "85% (조금 작게)", "100% (기본)"};
+        TextView[] linkTrail = new TextView[1];
+        linkTrail[0] = MorpheUiKit.addNavigationRow(page.container, context, page.palette,
+            "링크 미리보기 크기",
+            "링크 스크랩 카드 크기를 조절합니다.",
+            MorpheSettings.getLinkPreviewScalePct() + "%",
+            () -> {
+                int cur = MorpheSettings.getLinkPreviewScalePct();
+                int sel = 2;
+                for (int i = 0; i < linkScales.length; i++) if (linkScales[i] == cur) sel = i;
+                MorpheUiKit.showSelectorSheet(context, "링크 미리보기 크기", linkLabels, sel, idx -> {
+                    MorpheSettings.setInt(MorpheSettings.KEY_LINK_PREVIEW_SCALE_PCT, linkScales[idx]);
+                    linkTrail[0].setText(linkScales[idx] + "%");
+                });
+            });
+
+        TextView[] domainTrail = new TextView[1];
+        domainTrail[0] = MorpheUiKit.addNavigationRow(page.container, context, page.palette,
+            "링크 미리보기 숨길 도메인",
+            "지정한 도메인의 링크 미리보기 카드를 숨깁니다.",
+            MorpheSettings.getStringList(MorpheSettings.KEY_HIDDEN_LINK_DOMAINS).size() + "개",
+            () -> MorpheUiKit.showListManagerPage(
+                context,
+                "미리보기 숨길 도메인",
+                "도메인 일부를 등록하세요 (예: youtube.com, instagram.com, x.com).",
+                "예: youtube.com",
+                MorpheSettings.KEY_HIDDEN_LINK_DOMAINS,
+                () -> domainTrail[0].setText(
+                    MorpheSettings.getStringList(MorpheSettings.KEY_HIDDEN_LINK_DOMAINS).size() + "개"
+                )
+            ));
+
+        MorpheUiKit.addDivider(page.container, context, page.palette);
+
+        // 1-5 & 1-6. 말풍선 스와이프 액션 & 한 줄 번역
+        MorpheUiKit.addSectionHeader(page.container, context, page.palette, "말풍선 스와이프 · 로컬 번역");
+
+        final String[] swipeKeys = {"off", "copy", "translate", "bookmark"};
+        final String[] swipeLabels = {"사용 안 함", "텍스트 복사", "한 줄 번역 (원문/번역문 토글)", "북마크 저장"};
+        TextView[] swipeTrail = new TextView[1];
+        swipeTrail[0] = MorpheUiKit.addNavigationRow(page.container, context, page.palette,
+            "오른쪽 스와이프 액션",
+            "답장(왼쪽 스와이프) 반대 방향으로 말풍선을 밀 때 실행할 동작입니다.",
+            labelFor(swipeKeys, swipeLabels, MorpheSettings.getSwipeRightAction()),
+            () -> {
+                int sel = indexOf(swipeKeys, MorpheSettings.getSwipeRightAction());
+                MorpheUiKit.showSelectorSheet(context, "오른쪽 스와이프 액션", swipeLabels, sel, idx -> {
+                    MorpheSettings.setString(MorpheSettings.KEY_SWIPE_RIGHT_ACTION, swipeKeys[idx]);
+                    swipeTrail[0].setText(swipeLabels[idx]);
+                });
+            });
+
+        MorpheUiKit.addToggle(page.container, context, page.palette,
+            "말풍선 더블탭 번역 토글",
+            "텍스트 말풍선을 두 번 탭하면 원문과 번역문을 바로 전환합니다.",
+            MorpheSettings.KEY_TRANSLATE_ENABLED, false);
+
+        final String[] langKeys = {"ko", "en", "ja", "zh-CN"};
+        final String[] langLabels = {"한국어 (ko)", "영어 (en)", "일본어 (ja)", "중국어 간체 (zh-CN)"};
+        TextView[] langTrail = new TextView[1];
+        langTrail[0] = MorpheUiKit.addNavigationRow(page.container, context, page.palette,
+            "번역 대상 언어",
+            "한 줄 번역 시 변환할 목표 언어입니다.",
+            labelFor(langKeys, langLabels, MorpheSettings.getTranslateTargetLang()),
+            () -> {
+                int sel = indexOf(langKeys, MorpheSettings.getTranslateTargetLang());
+                MorpheUiKit.showSelectorSheet(context, "번역 대상 언어", langLabels, sel, idx -> {
+                    MorpheSettings.setString(MorpheSettings.KEY_TRANSLATE_TARGET_LANG, langKeys[idx]);
+                    langTrail[0].setText(langLabels[idx]);
+                });
+            });
+
+        final String[] provKeys = {"google_free", "deepl", "gemini"};
+        final String[] provLabels = {"Google 번역 (무료·키 불필요)", "DeepL API (개인 키)", "Gemini API (개인 키)"};
+        TextView[] provTrail = new TextView[1];
+        provTrail[0] = MorpheUiKit.addNavigationRow(page.container, context, page.palette,
+            "번역 엔진",
+            "기본 무료 번역 또는 개인 API 키 기반 번역을 선택합니다.",
+            labelFor(provKeys, provLabels, MorpheSettings.getTranslateProvider()),
+            () -> {
+                int sel = indexOf(provKeys, MorpheSettings.getTranslateProvider());
+                MorpheUiKit.showSelectorSheet(context, "번역 엔진", provLabels, sel, idx -> {
+                    MorpheSettings.setString(MorpheSettings.KEY_TRANSLATE_PROVIDER, provKeys[idx]);
+                    provTrail[0].setText(provLabels[idx]);
+                });
+            });
+
+        TextView[] apiTrail = new TextView[1];
+        apiTrail[0] = MorpheUiKit.addNavigationRow(page.container, context, page.palette,
+            "번역 API 키 설정",
+            "DeepL 또는 Gemini 사용 시 개인 API 키를 입력합니다.",
+            MorpheSettings.getTranslateApiKey().isEmpty() ? "미설정" : "설정됨",
+            () -> MorpheUiKit.showTextInputSheet(
+                context, "번역 API 키", "API 키를 입력하세요",
+                MorpheSettings.getTranslateApiKey(), false, val -> {
+                    MorpheSettings.setString(MorpheSettings.KEY_TRANSLATE_API_KEY, val);
+                    apiTrail[0].setText(val.isEmpty() ? "미설정" : "설정됨");
+                }
+            ));
+
+        MorpheUiKit.addDivider(page.container, context, page.palette);
+
+        // 1-7. 이모티콘 탭 정리
+        MorpheUiKit.addSectionHeader(page.container, context, page.palette, "이모티콘 탭 정리");
+
+        MorpheUiKit.addToggle(page.container, context, page.palette,
+            "만료된 이모티콘 탭 숨김",
+            "사용 기간이 만료된 이모티콘 탭을 키보드 바에서 자동으로 숨깁니다.",
+            MorpheSettings.KEY_HIDE_EXPIRED_EMOTICON_TABS, false);
+
+        TextView[] pinTrail = new TextView[1];
+        pinTrail[0] = MorpheUiKit.addNavigationRow(page.container, context, page.palette,
+            "자주 쓰는 이모티콘 탭 순서 고정",
+            "등록한 이름(또는 코드)의 이모티콘 탭을 앞쪽에 고정 배치합니다.",
+            MorpheSettings.getStringList(MorpheSettings.KEY_PINNED_EMOTICON_TABS).size() + "개",
+            () -> MorpheUiKit.showListManagerPage(
+                context,
+                "이모티콘 탭 순서 고정",
+                "앞에 고정할 이모티콘 이름 일부를 우선순위 순서대로 추가하세요 (예: 춘식이, 망그러진 곰).",
+                "예: 춘식이",
+                MorpheSettings.KEY_PINNED_EMOTICON_TABS,
+                () -> pinTrail[0].setText(
+                    MorpheSettings.getStringList(MorpheSettings.KEY_PINNED_EMOTICON_TABS).size() + "개"
+                )
+            ));
+
+        page.show();
+    }
+
+    private static int indexOf(String[] keys, String value) {
+        for (int i = 0; i < keys.length; i++) {
+            if (keys[i].equals(value)) return i;
         }
+        return 0;
+    }
 
-        void toggle() {
-            setChecked(!checked, true);
-            if (listener != null) {
-                listener.onCheckedChanged(checked);
-            }
-        }
-
-        @Override
-        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            setMeasuredDimension(dp(getContext(), 46), dp(getContext(), 26));
-        }
-
-        @Override
-        protected void onDraw(Canvas canvas) {
-            super.onDraw(canvas);
-            float w = getWidth();
-            float h = getHeight();
-            float radius = h / 2f;
-
-            int trackColor = (Integer) colorEvaluator.evaluate(progress, offColor, onColor);
-            trackPaint.setColor(trackColor);
-            trackRect.set(0f, 0f, w, h);
-            canvas.drawRoundRect(trackRect, radius, radius, trackPaint);
-
-            float inset = dpF(getContext(), 3f);
-            float thumbR = radius - inset;
-            float startX = inset + thumbR;
-            float endX = w - inset - thumbR;
-            float thumbX = startX + (endX - startX) * progress;
-            float thumbY = radius;
-
-            canvas.drawCircle(thumbX, thumbY + dpF(getContext(), 0.8f), thumbR, shadowPaint);
-            canvas.drawCircle(thumbX, thumbY, thumbR, thumbPaint);
-        }
+    private static String labelFor(String[] keys, String[] labels, String value) {
+        return labels[indexOf(keys, value)];
     }
 
     private static void restartApp(Context context) {
@@ -839,21 +591,5 @@ public final class MorpheSettingsDialog {
             context.startActivity(intent);
         }
         Runtime.getRuntime().exit(0);
-    }
-
-    private static int dp(Context context, int value) {
-        return (int) TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_DIP,
-            value,
-            context.getResources().getDisplayMetrics()
-        );
-    }
-
-    private static float dpF(Context context, float value) {
-        return TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_DIP,
-            value,
-            context.getResources().getDisplayMetrics()
-        );
     }
 }
