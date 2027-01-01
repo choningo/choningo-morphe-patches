@@ -216,6 +216,7 @@ public final class ChatUxExtension {
     // 1-1: Auto-download block (global or per-room)
     // -------------------------------------------------------------------------
     public static boolean isAutoDownloadBlocked() {
+        if (!MorpheSettings.isFeatureInstalled("p1_media_quality")) return false;
         if (MorpheSettings.isDisableAutoDownloadEnabled()) {
             return true;
         }
@@ -626,7 +627,7 @@ public final class ChatUxExtension {
     // 1-4: Link preview domain hiding & scaling + Emoticon scaling
     // -------------------------------------------------------------------------
     public static void onScrapBound(View scrapContainer, TextView msgTextView) {
-        if (scrapContainer == null) return;
+        if (scrapContainer == null || !MorpheSettings.isFeatureInstalled("p1_emoticon_link")) return;
         try {
             List<String> hiddenDomains = MorpheSettings.getStringList(MorpheSettings.KEY_HIDDEN_LINK_DOMAINS);
             if (!hiddenDomains.isEmpty()) {
@@ -716,7 +717,7 @@ public final class ChatUxExtension {
     // -------------------------------------------------------------------------
     @SuppressWarnings({"unchecked", "rawtypes"})
     public static List filterEmoticonTabsIfNeeded(List items) {
-        if (items == null || items.isEmpty()) return items;
+        if (items == null || items.isEmpty() || !MorpheSettings.isFeatureInstalled("p1_emoticon_tabs")) return items;
         boolean hideExpired = MorpheSettings.isHideExpiredEmoticonTabsEnabled();
         List<String> pinned = MorpheSettings.getStringList(MorpheSettings.KEY_PINNED_EMOTICON_TABS);
         if (!hideExpired && pinned.isEmpty()) return items;

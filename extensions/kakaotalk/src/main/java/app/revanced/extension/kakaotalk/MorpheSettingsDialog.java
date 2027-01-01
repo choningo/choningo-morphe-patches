@@ -300,7 +300,7 @@ public final class MorpheSettingsDialog {
         MorpheUiKit.addInfoRow(page.container, context, page.palette,
             "패치 버전",
             "Choningo Morphe Patches",
-            "v2.2.1");
+            "v2.2.2");
 
         page.show();
     }
