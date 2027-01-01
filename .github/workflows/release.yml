@@ -1,0 +1,85 @@
+name: Build and Release Morphe Patches
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+  packages: read
+
+jobs:
+  build-and-release:
+    name: Build .mpp & Publish Release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Cache Gradle
+        uses: burrunan/gradle-cache-action@v3
+
+      - name: Build Morphe Patches (.mpp)
+        env:
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: ./gradlew :patches:buildAndroid :patches:generatePatchesList --no-daemon
+
+      - name: Upload .mpp Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: morphe-patches-bundle
+          path: |
+            patches/build/libs/patches-*.mpp
+            patches-list.json
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION=$(grep '^version' gradle.properties | cut -d'=' -f2 | tr -d ' \r')
+          TAG="v${VERSION}"
+          MPP_FILE="patches/build/libs/patches-${VERSION}.mpp"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$MPP_FILE" --clobber
+          else
+            gh release create "$TAG" "$MPP_FILE" \
+              --title "KakaoTalk Morphe Patches ${TAG}" \
+              --notes "Dedicated Morphe patches bundle for KakaoTalk 26.11.1 (Updated Profiles compatible)." \
+              --latest
+          fi
+
+      - name: Update patches-bundle.json
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION=$(grep '^version' gradle.properties | cut -d'=' -f2 | tr -d ' \r')
+          TAG="v${VERSION}"
+          NOW=$(date -u +"%Y-%m-%dT%H:%M:%S")
+          python3 -c "
+          import json
+          with open('patches-bundle.json', 'r', encoding='utf-8') as f:
+              data = json.load(f)
+          if data.get('version') != '${VERSION}':
+              data['version'] = '${VERSION}'
+              data['created_at'] = '${NOW}'
+              data['download_url'] = 'https://github.com/choningo/choningo-morphe-patches/releases/download/${TAG}/patches-${VERSION}.mpp'
+              with open('patches-bundle.json', 'w', encoding='utf-8') as f:
+                  json.dump(data, f, indent=2, ensure_ascii=False)
+                  f.write('\n')
+          "
+          if ! git diff --quiet patches-bundle.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git add patches-bundle.json
+            git commit -m "chore: update patches-bundle.json to ${TAG} [skip ci]"
+            git push origin HEAD:main
+          fi

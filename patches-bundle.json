@@ -1,0 +1,7 @@
+{
+  "created_at": "2027-01-01T14:22:00",
+  "description": "# Choningo Morphe Patches 2.2.1\n\n- **Native KakaoTalk Settings UI** (`MorpheUiKit`): full-screen KakaoTalk day/night theme, custom `#FEE500` toggle switches, and multi-page category navigation\n- **Phase 1 — Chat & Message UX (7 features)**: Original media quality default, per-room/global auto-download block, long message auto-folding (`더보기`), keyword/regex highlighting, emoticon & link preview scaling + hidden link domains, right-swipe custom actions (copy/translate/bookmark), inline double-tap translation (Google/DeepL/Gemini), and expired emoticon tab cleanup & pinning\n- Includes OpenChat & Chat tab ad blank-space removal and native Morphe settings row for KakaoTalk **26.11.1**",
+  "download_url": "https://github.com/choningo/choningo-morphe-patches/releases/download/v2.2.1/patches-2.2.1.mpp",
+  "signature_download_url": "",
+  "version": "2.2.1"
+}
