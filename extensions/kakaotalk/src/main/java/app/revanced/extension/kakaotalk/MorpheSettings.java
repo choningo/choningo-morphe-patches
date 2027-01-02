@@ -197,24 +197,19 @@ public final class MorpheSettings {
 
     @SuppressWarnings({"unchecked", "rawtypes"})
     public static List filterChatListAds(List items) {
-        if (items == null || items.isEmpty()) {
+        if (items == null || items.isEmpty() || !isRemoveAdsEnabled() || AD_ITEM_CLASSES.isEmpty()) {
             return items;
         }
-        // First apply emoticon tab cleanup if this list contains EmoticonTabItem entries
-        List processed = ChatUxExtension.filterEmoticonTabsIfNeeded(items);
-        if (!isRemoveAdsEnabled() || AD_ITEM_CLASSES.isEmpty() || processed == null || processed.isEmpty()) {
-            return processed;
-        }
-        ArrayList filtered = new ArrayList(processed.size());
+        ArrayList filtered = new ArrayList(items.size());
         boolean removed = false;
-        for (Object item : processed) {
+        for (Object item : items) {
             if (item != null && AD_ITEM_CLASSES.contains(item.getClass())) {
                 removed = true;
                 continue;
             }
             filtered.add(item);
         }
-        return removed ? filtered : processed;
+        return removed ? filtered : items;
     }
 
     public static void collapseAdView(View view) {

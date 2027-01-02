@@ -93,6 +93,31 @@ internal object EmoticonListAdapterSubmitFingerprint : Fingerprint(
     },
 )
 
+internal object EmoticonTabItemClassFingerprint : Fingerprint(
+    returnType = "Ljava/lang/String;",
+    parameters = listOf(),
+    custom = { method, classDef ->
+        method.name == "toString" && classDef.sourceFile == "EmoticonTabItem.kt"
+    },
+)
+
+internal object ItemBasedEmoticonTabClassFingerprint : Fingerprint(
+    returnType = "I",
+    parameters = listOf(),
+    custom = { method, classDef ->
+        method.name == "hashCode" && classDef.sourceFile == "ItemBasedEmoticonTabItem.kt"
+    },
+)
+
+internal object EmoticonItemClassFingerprint : Fingerprint(
+    returnType = "Z",
+    parameters = listOf(),
+    custom = { method, classDef ->
+        method.name == "d" && classDef.sourceFile == "Item.kt" &&
+            classDef.fields.any { it.name == "V0" && it.type == "Ljava/lang/Boolean;" }
+    },
+)
+
 /**
  * Shared unnamed dependency patch that installs the universal ChatLogViewHolder.k0() post-d1() hook once.
  */
@@ -274,7 +299,20 @@ val emoticonTabOrganizerPatch = patch(
     execute {
         registerFeatureInAppOnCreate("p1_emoticon_tabs")
 
-        // Ensure submitList(List) filters emoticon tabs even if Remove BizBoard ads is not selected.
+        val baseTabClass = EmoticonTabItemClassFingerprint.originalClassDef.type
+        val itemBasedTabClass = ItemBasedEmoticonTabClassFingerprint.originalClassDef.type
+        val itemClass = EmoticonItemClassFingerprint.originalClassDef.type
+
+        AppOnCreateForChatUxFingerprint.method.addInstructions(
+            0,
+            """
+                const-class v0, $baseTabClass
+                const-class v1, $itemBasedTabClass
+                const-class v2, $itemClass
+                invoke-static {v0, v1, v2}, $CHAT_UX_EXT_CLASS->registerEmoticonTabClasses(Ljava/lang/Class;Ljava/lang/Class;Ljava/lang/Class;)V
+            """.trimIndent(),
+        )
+
         EmoticonListAdapterSubmitFingerprint.method.addInstructions(
             0,
             """

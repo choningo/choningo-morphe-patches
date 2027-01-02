@@ -1,9 +1,10 @@
 package app.revanced.extension.kakaotalk;
 
+import android.app.Activity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
-import android.graphics.Color;
+import android.content.ContextWrapper;
 import android.graphics.Typeface;
 import android.os.Handler;
 import android.os.Looper;
@@ -13,11 +14,18 @@ import android.text.Spanned;
 import android.text.style.BackgroundColorSpan;
 import android.text.style.ForegroundColorSpan;
 import android.text.style.StyleSpan;
+import android.view.ActionMode;
 import android.view.HapticFeedbackConstants;
+import android.view.KeyEvent;
+import android.view.Menu;
+import android.view.MenuItem;
 import android.view.MotionEvent;
+import android.view.SearchEvent;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.ViewParent;
+import android.view.Window;
+import android.view.WindowManager;
+import android.view.accessibility.AccessibilityEvent;
 import android.widget.TextView;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
@@ -35,6 +43,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -45,21 +54,14 @@ import org.json.JSONObject;
 
 /**
  * Phase 1: Chat & Message UX Extension
- * - 1-1: Original quality default & per-room/global media auto-download block
- * - 1-2: Long/spam message auto-collapse ('더보기' / '접기')
- * - 1-3: Keyword & regex local highlighting
- * - 1-4: Emoticon & link preview scaling + hidden link preview domains
- * - 1-5: Opposite-direction (right) swipe action customization
- * - 1-6: Inline one-line translation toggle (Google free / DeepL / Gemini)
- * - 1-7: Emoticon tab cleanup (hide expired tabs & pin favorite tab order)
  */
 public final class ChatUxExtension {
     private static final int TAG_RAW_TEXT = 0x7A010001;
     private static final int TAG_MSG_KEY = 0x7A010002;
     private static final int TAG_ORIG_W = 0x7A010003;
     private static final int TAG_ORIG_H = 0x7A010004;
-    private static final int TAG_TOUCH_ATTACHED = 0x7A010005;
     private static final int TAG_SHOWING_TRANS = 0x7A010006;
+    private static final String TRANS_DIVIDER = "\n──────────\n";
 
     private static final int[] HIGHLIGHT_BG = {0xFFFEE500, 0xFF34D399, 0xFF60A5FA, 0xFFFB7185};
     private static final int[] HIGHLIGHT_FG = {0xFF191919, 0xFF064E3B, 0xFF0C2D57, 0xFF4C0519};
@@ -76,6 +78,12 @@ public final class ChatUxExtension {
         }
     );
 
+    // Weakly tracked active BubbleTextViews per Activity for Window.Callback hit-testing
+    private static final Map<TextView, Boolean> TRACKED_BUBBLES =
+        Collections.synchronizedMap(new WeakHashMap<TextView, Boolean>());
+    private static final Map<Activity, Boolean> WRAPPED_ACTIVITIES =
+        Collections.synchronizedMap(new WeakHashMap<Activity, Boolean>());
+
     private static final ExecutorService NET_EXEC = Executors.newFixedThreadPool(2);
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
@@ -87,6 +95,15 @@ public final class ChatUxExtension {
     private static volatile Class<?> scrapHolderClass;
     private static volatile Field scrapContainerField;
 
+    // Registered exact EmoticonTab classes (NEVER call toString() on arbitrary RecyclerView items!)
+    private static volatile Class<?> emoticonTabBaseClass;
+    private static volatile Class<?> itemBasedTabClass;
+    private static volatile Class<?> emoticonItemClass;
+    private static volatile Field itemBasedTabItemField;
+    private static volatile Method itemExpiredMethod;
+    private static volatile Field itemTitleField;
+    private static volatile Field itemCodeField;
+
     static {
         Method sentinel = null;
         try {
@@ -95,13 +112,6 @@ public final class ChatUxExtension {
         }
         NO_METHOD_SENTINEL = sentinel;
     }
-
-    // Cached reflection for EmoticonTabItem (ItemBasedEmoticonTabItem -> Item)
-    private static volatile boolean emoReflectInit;
-    private static volatile Field emoItemField;
-    private static volatile Method emoExpiredMethod;
-    private static volatile Field emoTitleField;
-    private static volatile Field emoCodeField;
 
     private ChatUxExtension() {}
 
@@ -122,6 +132,46 @@ public final class ChatUxExtension {
         }
     }
 
+    public static void registerEmoticonTabClasses(Class<?> baseCls, Class<?> itemBasedCls, Class<?> itemCls) {
+        emoticonTabBaseClass = baseCls;
+        itemBasedTabClass = itemBasedCls;
+        emoticonItemClass = itemCls;
+        try {
+            if (itemBasedCls != null && itemCls != null) {
+                for (Field f : itemBasedCls.getDeclaredFields()) {
+                    if (f.getType() == itemCls) {
+                        f.setAccessible(true);
+                        itemBasedTabItemField = f;
+                        break;
+                    }
+                }
+            }
+            if (itemCls != null) {
+                Method m = itemCls.getDeclaredMethod("d");
+                if (m.getReturnType() == boolean.class) {
+                    m.setAccessible(true);
+                    itemExpiredMethod = m;
+                }
+                // Item.kt: C = itemCode (String), G = title (String)
+                try {
+                    Field fCode = itemCls.getDeclaredField("C");
+                    if (fCode.getType() == String.class) {
+                        fCode.setAccessible(true);
+                        itemCodeField = fCode;
+                    }
+                } catch (Throwable ignored) {}
+                try {
+                    Field fTitle = itemCls.getDeclaredField("G");
+                    if (fTitle.getType() == String.class) {
+                        fTitle.setAccessible(true);
+                        itemTitleField = fTitle;
+                    }
+                } catch (Throwable ignored) {}
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     /**
      * Universal post-d1() hook called from ChatLogViewHolder.k0() right after d1() completes.
      */
@@ -130,13 +180,11 @@ public final class ChatUxExtension {
         try {
             Class<?> cls = vh.getClass();
 
-            // 1. Text bubble hooks (1-2 fold, 1-3 highlight, 1-5 swipe, 1-6 translate)
             TextView tv = resolveBubbleTextView(vh, cls);
             if (tv != null) {
                 captureRoomTitleFromView(tv);
                 onTextBubbleBound(tv);
 
-                // 2. Link preview scrap hook (1-4)
                 if (scrapHolderClass != null && scrapHolderClass.isInstance(vh) && scrapContainerField != null) {
                     Object scrapView = scrapContainerField.get(vh);
                     if (scrapView instanceof View) {
@@ -145,7 +193,6 @@ public final class ChatUxExtension {
                 }
             }
 
-            // 3. Emoticon scaling hook (1-4)
             if (EMOTICON_HOLDER_CLASSES.contains(cls)) {
                 View emoView = findEmoticonView(vh, cls);
                 if (emoView != null) {
@@ -196,14 +243,19 @@ public final class ChatUxExtension {
         return null;
     }
 
+    private static Activity findActivity(Context ctx) {
+        while (ctx instanceof ContextWrapper) {
+            if (ctx instanceof Activity) return (Activity) ctx;
+            ctx = ((ContextWrapper) ctx).getBaseContext();
+        }
+        return null;
+    }
+
     private static void captureRoomTitleFromView(View v) {
         try {
-            Context ctx = v.getContext();
-            while (ctx instanceof android.content.ContextWrapper && !(ctx instanceof android.app.Activity)) {
-                ctx = ((android.content.ContextWrapper) ctx).getBaseContext();
-            }
-            if (ctx instanceof android.app.Activity) {
-                CharSequence title = ((android.app.Activity) ctx).getTitle();
+            Activity act = findActivity(v.getContext());
+            if (act != null) {
+                CharSequence title = act.getTitle();
                 if (title != null && title.length() > 0) {
                     MorpheSettings.setActiveChatRoomTitle(title.toString());
                 }
@@ -232,22 +284,40 @@ public final class ChatUxExtension {
     }
 
     // -------------------------------------------------------------------------
-    // 1-2, 1-3, 1-5, 1-6: Text bubble binding hook
+    // 1-2, 1-3, 1-5, 1-6: Text bubble binding & Window.Callback gestures
     // -------------------------------------------------------------------------
     public static void onTextBubbleBound(TextView tv) {
         if (tv == null) return;
         try {
+            TRACKED_BUBBLES.put(tv, Boolean.TRUE);
+            ensureWindowCallbackInstalled(tv);
+
+            CharSequence current = tv.getText();
+            if (current == null || current.length() == 0) {
+                // In case KakaoTalk populates text right after d1(), post once
+                tv.post(() -> applyTextDecorations(tv));
+                return;
+            }
+            applyTextDecorations(tv);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void applyTextDecorations(TextView tv) {
+        try {
             CharSequence current = tv.getText();
             if (current == null || current.length() == 0) return;
-
             String raw = current.toString();
+            int divIdx = raw.indexOf(TRANS_DIVIDER);
+            if (divIdx > 0) {
+                raw = raw.substring(0, divIdx);
+            }
             String msgKey = raw.length() + "_" + raw.hashCode();
             tv.setTag(TAG_RAW_TEXT, raw);
             tv.setTag(TAG_MSG_KEY, msgKey);
             tv.setTag(TAG_SHOWING_TRANS, Boolean.FALSE);
 
             renderTextBubble(tv, raw, msgKey, false);
-            attachInteractiveGestures(tv);
         } catch (Throwable ignored) {
         }
     }
@@ -260,7 +330,7 @@ public final class ChatUxExtension {
             String lang = MorpheSettings.getTranslateTargetLang();
             String cached = TRANSLATION_CACHE.get(lang + ":" + raw);
             if (cached != null && !cached.isEmpty()) {
-                displayStr = raw + "\n──────────\n" + cached;
+                displayStr = raw + TRANS_DIVIDER + cached;
             }
         } else if (MorpheSettings.isFoldLongTextEnabled() && !EXPANDED_KEYS.contains(msgKey)) {
             int maxLines = MorpheSettings.getFoldMaxLines();
@@ -286,7 +356,7 @@ public final class ChatUxExtension {
             applyKeywordHighlights(ssb);
         }
 
-        if (folded || MorpheSettings.isKeywordHighlightEnabled() || showTranslation) {
+        if (folded || MorpheSettings.isKeywordHighlightEnabled() || showTranslation || !displayStr.equals(tv.getText().toString())) {
             tv.setText(ssb);
         }
 
@@ -353,106 +423,220 @@ public final class ChatUxExtension {
         }
     }
 
-    private static void attachInteractiveGestures(TextView tv) {
-        String swipeAction = MorpheSettings.getSwipeRightAction();
-        boolean translateDoubleTap = MorpheSettings.isTranslateEnabled();
-        if ("off".equals(swipeAction) && !translateDoubleTap) {
-            if (Boolean.TRUE.equals(tv.getTag(TAG_TOUCH_ATTACHED))) {
-                tv.setOnTouchListener(null);
-                tv.setTag(TAG_TOUCH_ATTACHED, Boolean.FALSE);
+    private static void ensureWindowCallbackInstalled(TextView tv) {
+        try {
+            Activity act = findActivity(tv.getContext());
+            if (act == null || Boolean.TRUE.equals(WRAPPED_ACTIVITIES.get(act))) return;
+            Window window = act.getWindow();
+            if (window == null) return;
+            Window.Callback existing = window.getCallback();
+            if (existing == null || existing instanceof BubbleTouchWindowCallback) {
+                WRAPPED_ACTIVITIES.put(act, Boolean.TRUE);
+                return;
             }
-            return;
+            window.setCallback(new BubbleTouchWindowCallback(act, existing));
+            WRAPPED_ACTIVITIES.put(act, Boolean.TRUE);
+        } catch (Throwable ignored) {
         }
-        if (Boolean.TRUE.equals(tv.getTag(TAG_TOUCH_ATTACHED))) {
-            return;
+    }
+
+    private static TextView findBubbleUnder(float rawX, float rawY) {
+        int[] loc = new int[2];
+        List<TextView> snapshot;
+        synchronized (TRACKED_BUBBLES) {
+            snapshot = new ArrayList<>(TRACKED_BUBBLES.keySet());
         }
-        tv.setTag(TAG_TOUCH_ATTACHED, Boolean.TRUE);
+        for (TextView tv : snapshot) {
+            if (tv == null || !tv.isShown() || !tv.isAttachedToWindow()) continue;
+            int w = tv.getWidth();
+            int h = tv.getHeight();
+            if (w <= 0 || h <= 0) continue;
+            tv.getLocationOnScreen(loc);
+            // Expand hit area slightly (8dp) to cover bubble padding cleanly
+            float pad = 8f * tv.getResources().getDisplayMetrics().density;
+            if (rawX >= loc[0] - pad && rawX <= loc[0] + w + pad &&
+                rawY >= loc[1] - pad && rawY <= loc[1] + h + pad) {
+                return tv;
+            }
+        }
+        return null;
+    }
 
-        final float density = tv.getResources().getDisplayMetrics().density;
-        final float triggerPx = 56f * density;
-        final float maxSlidePx = 72f * density;
-        final float slopPx = 12f * density;
+    private static View findSlideTarget(TextView tv) {
+        if (tv.getParent() instanceof View) {
+            return (View) tv.getParent();
+        }
+        return tv;
+    }
 
-        tv.setOnTouchListener(new View.OnTouchListener() {
-            private float downX;
-            private float downY;
-            private boolean swipingRight;
-            private boolean triggered;
-            private long lastTapMs;
+    private static final class BubbleTouchWindowCallback implements Window.Callback {
+        private final Activity activity;
+        private final Window.Callback base;
+        private final float slopPx;
+        private final float triggerPx;
+        private final float maxSlidePx;
 
-            @Override
-            public boolean onTouch(View v, MotionEvent event) {
-                String action = MorpheSettings.getSwipeRightAction();
-                boolean canSwipe = !"off".equals(action);
+        private TextView activeTv;
+        private View slideView;
+        private float downX;
+        private float downY;
+        private long downTimeMs;
+        private boolean swipingRight;
+        private boolean triggered;
+
+        private TextView lastTapTv;
+        private long lastTapUpMs;
+
+        BubbleTouchWindowCallback(Activity activity, Window.Callback base) {
+            this.activity = activity;
+            this.base = base;
+            float d = activity.getResources().getDisplayMetrics().density;
+            this.slopPx = 14f * d;
+            this.triggerPx = 48f * d;
+            this.maxSlidePx = 72f * d;
+        }
+
+        @Override
+        public boolean dispatchTouchEvent(MotionEvent ev) {
+            try {
+                String swipeAction = MorpheSettings.getSwipeRightAction();
+                boolean canSwipe = !"off".equals(swipeAction);
                 boolean canDoubleTap = MorpheSettings.isTranslateEnabled();
 
-                switch (event.getActionMasked()) {
+                if (!canSwipe && !canDoubleTap) {
+                    return base.dispatchTouchEvent(ev);
+                }
+
+                switch (ev.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
-                        downX = event.getRawX();
-                        downY = event.getRawY();
+                        activeTv = findBubbleUnder(ev.getRawX(), ev.getRawY());
+                        slideView = activeTv != null ? findSlideTarget(activeTv) : null;
+                        downX = ev.getRawX();
+                        downY = ev.getRawY();
+                        downTimeMs = System.currentTimeMillis();
                         swipingRight = false;
                         triggered = false;
-                        return false;
+                        return base.dispatchTouchEvent(ev);
 
                     case MotionEvent.ACTION_MOVE:
-                        if (!canSwipe) return false;
-                        float dx = event.getRawX() - downX;
-                        float dy = event.getRawY() - downY;
-                        if (!swipingRight && dx > slopPx && dx > Math.abs(dy) * 1.8f) {
-                            swipingRight = true;
-                            ViewParent parent = v.getParent();
-                            if (parent != null) parent.requestDisallowInterceptTouchEvent(true);
-                        }
-                        if (swipingRight) {
-                            float clamped = Math.max(0f, Math.min(maxSlidePx, dx * 0.65f));
-                            v.setTranslationX(clamped);
-                            if (clamped >= triggerPx && !triggered) {
-                                triggered = true;
-                                v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                        if (activeTv != null && canSwipe) {
+                            float dx = ev.getRawX() - downX;
+                            float dy = ev.getRawY() - downY;
+                            if (!swipingRight && dx > slopPx && dx > Math.abs(dy) * 1.5f) {
+                                swipingRight = true;
+                                MotionEvent cancel = MotionEvent.obtain(ev);
+                                cancel.setAction(MotionEvent.ACTION_CANCEL);
+                                base.dispatchTouchEvent(cancel);
+                                cancel.recycle();
                             }
-                            return true;
+                            if (swipingRight && slideView != null) {
+                                float clamped = Math.max(0f, Math.min(maxSlidePx, dx * 0.7f));
+                                slideView.setTranslationX(clamped);
+                                if (clamped >= triggerPx && !triggered) {
+                                    triggered = true;
+                                    slideView.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                                }
+                                return true;
+                            }
                         }
-                        return false;
+                        return base.dispatchTouchEvent(ev);
 
                     case MotionEvent.ACTION_UP:
                         if (swipingRight) {
-                            v.animate().translationX(0f).setDuration(150).start();
-                            if (triggered) {
-                                performCustomBubbleAction((TextView) v, action);
+                            if (slideView != null) {
+                                slideView.animate().translationX(0f).setDuration(150).start();
                             }
+                            TextView target = activeTv;
+                            boolean fire = triggered;
                             swipingRight = false;
+                            triggered = false;
+                            activeTv = null;
+                            slideView = null;
+                            if (fire && target != null) {
+                                performCustomBubbleAction(target, swipeAction);
+                            }
                             return true;
                         }
-                        if (canDoubleTap) {
-                            float dist = Math.abs(event.getRawX() - downX) + Math.abs(event.getRawY() - downY);
-                            if (dist < slopPx) {
+                        if (activeTv != null && canDoubleTap) {
+                            float dist = Math.abs(ev.getRawX() - downX) + Math.abs(ev.getRawY() - downY);
+                            long pressDur = System.currentTimeMillis() - downTimeMs;
+                            if (dist < slopPx * 1.5f && pressDur < 260) {
                                 long now = System.currentTimeMillis();
-                                if (now - lastTapMs < 300) {
-                                    lastTapMs = 0;
-                                    toggleTranslation((TextView) v);
-                                    return true;
+                                if (activeTv == lastTapTv && (now - lastTapUpMs) < 380) {
+                                    lastTapTv = null;
+                                    lastTapUpMs = 0;
+                                    TextView target = activeTv;
+                                    activeTv = null;
+                                    slideView = null;
+                                    MAIN.post(() -> toggleTranslation(target));
+                                } else {
+                                    lastTapTv = activeTv;
+                                    lastTapUpMs = now;
                                 }
-                                lastTapMs = now;
                             }
                         }
-                        return false;
+                        activeTv = null;
+                        slideView = null;
+                        return base.dispatchTouchEvent(ev);
 
                     case MotionEvent.ACTION_CANCEL:
-                        if (swipingRight) {
-                            v.animate().translationX(0f).setDuration(150).start();
-                            swipingRight = false;
+                        if (swipingRight && slideView != null) {
+                            slideView.animate().translationX(0f).setDuration(150).start();
                         }
-                        return false;
+                        swipingRight = false;
+                        triggered = false;
+                        activeTv = null;
+                        slideView = null;
+                        return base.dispatchTouchEvent(ev);
                 }
-                return false;
+            } catch (Throwable ignored) {
             }
-        });
+            return base.dispatchTouchEvent(ev);
+        }
+
+        // Pure pass-through delegations
+        @Override public boolean dispatchKeyEvent(KeyEvent event) { return base.dispatchKeyEvent(event); }
+        @Override public boolean dispatchKeyShortcutEvent(KeyEvent event) { return base.dispatchKeyShortcutEvent(event); }
+        @Override public boolean dispatchTrackballEvent(MotionEvent event) { return base.dispatchTrackballEvent(event); }
+        @Override public boolean dispatchGenericMotionEvent(MotionEvent event) { return base.dispatchGenericMotionEvent(event); }
+        @Override public boolean dispatchPopulateAccessibilityEvent(AccessibilityEvent event) { return base.dispatchPopulateAccessibilityEvent(event); }
+        @Override public View onCreatePanelView(int featureId) { return base.onCreatePanelView(featureId); }
+        @Override public boolean onCreatePanelMenu(int featureId, Menu menu) { return base.onCreatePanelMenu(featureId, menu); }
+        @Override public boolean onPreparePanel(int featureId, View view, Menu menu) { return base.onPreparePanel(featureId, view, menu); }
+        @Override public boolean onMenuOpened(int featureId, Menu menu) { return base.onMenuOpened(featureId, menu); }
+        @Override public boolean onMenuItemSelected(int featureId, MenuItem item) { return base.onMenuItemSelected(featureId, item); }
+        @Override public void onWindowAttributesChanged(WindowManager.LayoutParams attrs) { base.onWindowAttributesChanged(attrs); }
+        @Override public void onContentChanged() { base.onContentChanged(); }
+        @Override public void onWindowFocusChanged(boolean hasFocus) { base.onWindowFocusChanged(hasFocus); }
+        @Override public void onAttachedToWindow() { base.onAttachedToWindow(); }
+        @Override public void onDetachedFromWindow() { base.onDetachedFromWindow(); }
+        @Override public void onPanelClosed(int featureId, Menu menu) { base.onPanelClosed(featureId, menu); }
+        @Override public boolean onSearchRequested() { return base.onSearchRequested(); }
+        @Override public boolean onSearchRequested(SearchEvent searchEvent) { return base.onSearchRequested(searchEvent); }
+        @Override public ActionMode onWindowStartingActionMode(ActionMode.Callback callback) { return base.onWindowStartingActionMode(callback); }
+        @Override public ActionMode onWindowStartingActionMode(ActionMode.Callback callback, int type) { return base.onWindowStartingActionMode(callback, type); }
+        @Override public void onActionModeStarted(ActionMode mode) { base.onActionModeStarted(mode); }
+        @Override public void onActionModeFinished(ActionMode mode) { base.onActionModeFinished(mode); }
+    }
+
+    private static String getLiveRawText(TextView tv) {
+        Object rawObj = tv.getTag(TAG_RAW_TEXT);
+        if (rawObj instanceof String && !((String) rawObj).isEmpty()) {
+            return (String) rawObj;
+        }
+        CharSequence cs = tv.getText();
+        if (cs == null || cs.length() == 0) return null;
+        String s = cs.toString();
+        int idx = s.indexOf(TRANS_DIVIDER);
+        if (idx > 0) s = s.substring(0, idx);
+        tv.setTag(TAG_RAW_TEXT, s);
+        tv.setTag(TAG_MSG_KEY, s.length() + "_" + s.hashCode());
+        return s;
     }
 
     private static void performCustomBubbleAction(TextView tv, String action) {
-        Object rawObj = tv.getTag(TAG_RAW_TEXT);
-        if (!(rawObj instanceof String)) return;
-        String raw = (String) rawObj;
+        String raw = getLiveRawText(tv);
+        if (raw == null || raw.isEmpty()) return;
         Context ctx = tv.getContext();
 
         if ("copy".equals(action)) {
@@ -475,11 +659,10 @@ public final class ChatUxExtension {
     }
 
     private static void toggleTranslation(TextView tv) {
-        Object rawObj = tv.getTag(TAG_RAW_TEXT);
-        Object keyObj = tv.getTag(TAG_MSG_KEY);
-        if (!(rawObj instanceof String) || !(keyObj instanceof String)) return;
-        final String raw = (String) rawObj;
-        final String msgKey = (String) keyObj;
+        String raw = getLiveRawText(tv);
+        if (raw == null || raw.isEmpty()) return;
+        final String msgKey = raw.length() + "_" + raw.hashCode();
+        tv.setTag(TAG_MSG_KEY, msgKey);
         final boolean currentlyShowing = Boolean.TRUE.equals(tv.getTag(TAG_SHOWING_TRANS));
 
         if (currentlyShowing) {
@@ -508,7 +691,7 @@ public final class ChatUxExtension {
                         renderTextBubble(tv, raw, msgKey, true);
                     }
                 } else {
-                    MorpheUiKit.toast(ctx, "번역에 실패했습니다. 설정을 확인해 주세요.");
+                    MorpheUiKit.toast(ctx, "번역에 실패했습니다. 네트워크나 API 설정을 확인해 주세요.");
                 }
             });
         });
@@ -524,20 +707,58 @@ public final class ChatUxExtension {
             if ("gemini".equals(provider) && !apiKey.isEmpty()) {
                 return translateGemini(text, targetLang, apiKey);
             }
-            return translateGoogleFree(text, targetLang);
+            // Primary free endpoint (clients5 dict-chrome-ex)
+            try {
+                String res = translateGoogleClients5(text, targetLang);
+                if (res != null && !res.isEmpty()) return res;
+            } catch (Throwable ignored) {
+            }
+            // Secondary fallback (gtx)
+            return translateGoogleGtx(text, targetLang);
         } catch (Throwable ignored) {
             return null;
         }
     }
 
-    private static String translateGoogleFree(String text, String targetLang) throws Exception {
+    private static String translateGoogleClients5(String text, String targetLang) throws Exception {
+        String encoded = URLEncoder.encode(text, "UTF-8");
+        URL url = new URL("https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=auto&tl="
+            + URLEncoder.encode(targetLang, "UTF-8") + "&q=" + encoded);
+        HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+        conn.setConnectTimeout(8000);
+        conn.setReadTimeout(8000);
+        conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 15)");
+        try (BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
+            StringBuilder sb = new StringBuilder();
+            String line;
+            while ((line = br.readLine()) != null) sb.append(line);
+            String body = sb.toString().trim();
+            JSONArray root = new JSONArray(body);
+            if (root.length() == 0) return null;
+            Object first = root.get(0);
+            if (first instanceof String) {
+                return ((String) first).trim();
+            }
+            if (first instanceof JSONArray) {
+                JSONArray inner = (JSONArray) first;
+                if (inner.length() > 0 && !inner.isNull(0)) {
+                    return inner.getString(0).trim();
+                }
+            }
+            return null;
+        } finally {
+            conn.disconnect();
+        }
+    }
+
+    private static String translateGoogleGtx(String text, String targetLang) throws Exception {
         String encoded = URLEncoder.encode(text, "UTF-8");
         URL url = new URL("https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl="
             + URLEncoder.encode(targetLang, "UTF-8") + "&dt=t&q=" + encoded);
         HttpURLConnection conn = (HttpURLConnection) url.openConnection();
         conn.setConnectTimeout(8000);
         conn.setReadTimeout(8000);
-        conn.setRequestProperty("User-Agent", "Mozilla/5.0");
+        conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 15)");
         try (BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
             StringBuilder sb = new StringBuilder();
             String line;
@@ -713,30 +934,33 @@ public final class ChatUxExtension {
     }
 
     // -------------------------------------------------------------------------
-    // 1-7: Emoticon tab cleanup (hide expired & pin favorites)
+    // 1-7: Emoticon tab cleanup (100% type-safe, zero toString() on unknown items)
     // -------------------------------------------------------------------------
     @SuppressWarnings({"unchecked", "rawtypes"})
     public static List filterEmoticonTabsIfNeeded(List items) {
-        if (items == null || items.isEmpty() || !MorpheSettings.isFeatureInstalled("p1_emoticon_tabs")) return items;
-        boolean hideExpired = MorpheSettings.isHideExpiredEmoticonTabsEnabled();
-        List<String> pinned = MorpheSettings.getStringList(MorpheSettings.KEY_PINNED_EMOTICON_TABS);
-        if (!hideExpired && pinned.isEmpty()) return items;
-
-        // Fast check: does this list contain EmoticonTabItem entries?
-        Object first = null;
-        for (Object o : items) {
-            if (o != null) {
-                first = o;
-                break;
-            }
-        }
-        if (first == null) return items;
-        String firstStr = first.toString();
-        if (firstStr == null || (!firstStr.contains("tabId:") && !firstStr.contains("isSelectable:"))) {
-            return items;
-        }
-
         try {
+            if (items == null || items.isEmpty() || !MorpheSettings.isFeatureInstalled("p1_emoticon_tabs")) {
+                return items;
+            }
+            Class<?> baseCls = emoticonTabBaseClass;
+            if (baseCls == null) return items;
+
+            boolean hideExpired = MorpheSettings.isHideExpiredEmoticonTabsEnabled();
+            List<String> pinned = MorpheSettings.getStringList(MorpheSettings.KEY_PINNED_EMOTICON_TABS);
+            if (!hideExpired && pinned.isEmpty()) return items;
+
+            Object first = null;
+            for (Object o : items) {
+                if (o != null) {
+                    first = o;
+                    break;
+                }
+            }
+            // Strict instanceof check: NEVER touches AdChatItem or any non-EmoticonTabItem list!
+            if (first == null || !baseCls.isInstance(first)) {
+                return items;
+            }
+
             ArrayList filtered = new ArrayList(items.size());
             boolean changed = false;
 
@@ -751,8 +975,6 @@ public final class ChatUxExtension {
             }
 
             if (!pinned.isEmpty() && filtered.size() > 1) {
-                // Keep leading non-item system tabs (Search, Favorites, Recent, etc.) in place,
-                // then place pinned item tabs in priority order, then remaining tabs.
                 ArrayList leadingSystem = new ArrayList();
                 ArrayList rest = new ArrayList();
                 boolean seenItemTab = false;
@@ -798,19 +1020,10 @@ public final class ChatUxExtension {
 
     private static Object extractEmoticonItem(Object tab) {
         try {
-            Class<?> cls = tab.getClass();
-            while (cls != null && cls != Object.class) {
-                for (Field f : cls.getDeclaredFields()) {
-                    String typeName = f.getType().getName();
-                    if (!typeName.startsWith("java.") && !typeName.startsWith("android.") && !f.getType().isPrimitive()) {
-                        f.setAccessible(true);
-                        Object val = f.get(tab);
-                        if (val != null && val.toString().startsWith("Item(itemCode=")) {
-                            return val;
-                        }
-                    }
-                }
-                cls = cls.getSuperclass();
+            Class<?> itemTabCls = itemBasedTabClass;
+            Field f = itemBasedTabItemField;
+            if (itemTabCls != null && f != null && itemTabCls.isInstance(tab)) {
+                return f.get(tab);
             }
         } catch (Throwable ignored) {
         }
@@ -819,20 +1032,9 @@ public final class ChatUxExtension {
 
     private static boolean isEmoticonItemExpired(Object itemObj) {
         try {
-            if (!emoReflectInit) {
-                Class<?> cls = itemObj.getClass();
-                try {
-                    Method m = cls.getDeclaredMethod("d");
-                    if (m.getReturnType() == boolean.class) {
-                        m.setAccessible(true);
-                        emoExpiredMethod = m;
-                    }
-                } catch (Throwable ignored) {
-                }
-                emoReflectInit = true;
-            }
-            if (emoExpiredMethod != null && emoExpiredMethod.getDeclaringClass().isInstance(itemObj)) {
-                return Boolean.TRUE.equals(emoExpiredMethod.invoke(itemObj));
+            Method m = itemExpiredMethod;
+            if (m != null && m.getDeclaringClass().isInstance(itemObj)) {
+                return Boolean.TRUE.equals(m.invoke(itemObj));
             }
         } catch (Throwable ignored) {
         }
@@ -840,10 +1042,22 @@ public final class ChatUxExtension {
     }
 
     private static String extractEmoticonTabLabel(Object tab) {
-        Object item = extractEmoticonItem(tab);
-        if (item != null) {
-            return item.toString();
+        try {
+            Object item = extractEmoticonItem(tab);
+            if (item != null) {
+                StringBuilder sb = new StringBuilder();
+                if (itemTitleField != null) {
+                    Object t = itemTitleField.get(item);
+                    if (t != null) sb.append(t).append(' ');
+                }
+                if (itemCodeField != null) {
+                    Object c = itemCodeField.get(item);
+                    if (c != null) sb.append(c);
+                }
+                if (sb.length() > 0) return sb.toString();
+            }
+        } catch (Throwable ignored) {
         }
-        return tab != null ? tab.toString() : null;
+        return null;
     }
 }
