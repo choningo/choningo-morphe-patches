@@ -5,6 +5,11 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.ContextWrapper;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.os.Handler;
 import android.os.Looper;
@@ -14,7 +19,9 @@ import android.text.Spanned;
 import android.text.style.BackgroundColorSpan;
 import android.text.style.ForegroundColorSpan;
 import android.text.style.StyleSpan;
+import android.util.TypedValue;
 import android.view.ActionMode;
+import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.Menu;
@@ -23,9 +30,12 @@ import android.view.MotionEvent;
 import android.view.SearchEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewParent;
 import android.view.Window;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
@@ -61,6 +71,7 @@ public final class ChatUxExtension {
     private static final int TAG_ORIG_W = 0x7A010003;
     private static final int TAG_ORIG_H = 0x7A010004;
     private static final int TAG_SHOWING_TRANS = 0x7A010006;
+    private static final int TAG_TRANS_BTN = 0x7A010007;
     private static final String TRANS_DIVIDER = "\n──────────\n";
 
     private static final int[] HIGHLIGHT_BG = {0xFFFEE500, 0xFF34D399, 0xFF60A5FA, 0xFFFB7185};
@@ -366,6 +377,52 @@ public final class ChatUxExtension {
                 renderTextBubble(tv, raw, msgKey, false);
             });
         }
+
+        updateInlineTranslateButton(tv, showTranslation);
+    }
+
+    private static void updateInlineTranslateButton(TextView tv, boolean showingTranslation) {
+        try {
+            ViewParent vp = tv.getParent();
+            if (!(vp instanceof LinearLayout)) return;
+            LinearLayout parent = (LinearLayout) vp;
+            if (parent.getOrientation() != LinearLayout.VERTICAL) return;
+
+            TextView btn = (TextView) tv.getTag(TAG_TRANS_BTN);
+            if (!MorpheSettings.isTranslateEnabled()) {
+                if (btn != null) btn.setVisibility(View.GONE);
+                return;
+            }
+            if (btn == null) {
+                Context ctx = tv.getContext();
+                MorpheUiKit.Palette p = MorpheUiKit.palette(ctx);
+                btn = new TextView(ctx);
+                btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+                btn.setTextColor(p.textSecondary);
+                btn.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+                int padH = MorpheUiKit.dp(ctx, 2);
+                int padV = MorpheUiKit.dp(ctx, 4);
+                btn.setPadding(padH, padV, MorpheUiKit.dp(ctx, 10), padH);
+                btn.setClickable(true);
+                btn.setFocusable(false);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                );
+                btn.setLayoutParams(lp);
+                btn.setOnClickListener(v -> toggleTranslation(tv));
+
+                int tvIdx = parent.indexOfChild(tv);
+                if (tvIdx >= 0) {
+                    parent.addView(btn, tvIdx + 1);
+                } else {
+                    parent.addView(btn);
+                }
+                tv.setTag(TAG_TRANS_BTN, btn);
+            }
+            btn.setText(showingTranslation ? "원문 보기" : "번역");
+            btn.setVisibility(View.VISIBLE);
+        } catch (Throwable ignored) {
+        }
     }
 
     private static String truncateIfNeeded(String text, int maxLines, int maxChars) {
@@ -468,37 +525,182 @@ public final class ChatUxExtension {
     }
 
     private static View findSlideTarget(TextView tv) {
-        if (tv.getParent() instanceof View) {
-            return (View) tv.getParent();
+        View cur = tv;
+        ViewParent p = tv.getParent();
+        int depth = 0;
+        while (p instanceof View && depth++ < 12) {
+            String name = p.getClass().getName();
+            if (name.contains("RecyclerView")) {
+                return cur;
+            }
+            cur = (View) p;
+            p = cur.getParent();
+        }
+        return tv.getParent() instanceof View ? (View) tv.getParent() : tv;
+    }
+
+    private static View findBubbleBoundsView(TextView tv) {
+        // The bubble container (parent of BubbleTextView) gives the exact visual bubble bounds
+        ViewParent p = tv.getParent();
+        if (p instanceof View && !p.getClass().getName().contains("RecyclerView")) {
+            return (View) p;
         }
         return tv;
+    }
+
+    private static final class SwipeActionBadgeView extends View {
+        private final Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint iconPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF rectF = new RectF();
+        private final Path path = new Path();
+        private final int idleBgColor;
+        private final int idleIconColor;
+        private final int activeBgColor;
+        private final int activeIconColor = 0xFF191919;
+        private String action = "copy";
+        private boolean active;
+
+        SwipeActionBadgeView(Context context) {
+            super(context);
+            MorpheUiKit.Palette p = MorpheUiKit.palette(context);
+            this.idleBgColor = p.isNight ? 0xE62C2C2E : 0xE6F0F0F2;
+            this.idleIconColor = p.textPrimary;
+            this.activeBgColor = p.yellow;
+
+            iconPaint.setStyle(Paint.Style.STROKE);
+            iconPaint.setStrokeWidth(MorpheUiKit.dpF(context, 1.8f));
+            iconPaint.setStrokeCap(Paint.Cap.ROUND);
+            iconPaint.setStrokeJoin(Paint.Join.ROUND);
+
+            textPaint.setTextAlign(Paint.Align.CENTER);
+            textPaint.setTextSize(MorpheUiKit.dpF(context, 13f));
+            textPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+
+            setClickable(false);
+            setFocusable(false);
+            setVisibility(GONE);
+        }
+
+        void setState(String action, boolean active) {
+            this.action = action != null ? action : "copy";
+            this.active = active;
+            invalidate();
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float w = getWidth();
+            float h = getHeight();
+            float cx = w / 2f;
+            float cy = h / 2f;
+            float r = Math.min(w, h) / 2f;
+
+            bgPaint.setColor(active ? activeBgColor : idleBgColor);
+            canvas.drawCircle(cx, cy, r, bgPaint);
+
+            int fg = active ? activeIconColor : idleIconColor;
+            iconPaint.setColor(fg);
+            float d = MorpheUiKit.dpF(getContext(), 1f);
+
+            if ("copy".equals(action)) {
+                // Back sheet (top-left)
+                rectF.set(cx - 6.5f * d, cy - 7.5f * d, cx + 2.5f * d, cy + 3.5f * d);
+                canvas.drawRoundRect(rectF, 2f * d, 2f * d, iconPaint);
+                // Front sheet (bottom-right, filled with bg so overlapping lines stay crisp)
+                rectF.set(cx - 2.5f * d, cy - 3.5f * d, cx + 6.5f * d, cy + 7.5f * d);
+                canvas.drawRoundRect(rectF, 2f * d, 2f * d, bgPaint);
+                canvas.drawRoundRect(rectF, 2f * d, 2f * d, iconPaint);
+            } else if ("bookmark".equals(action)) {
+                path.reset();
+                path.moveTo(cx - 5f * d, cy - 7f * d);
+                path.lineTo(cx + 5f * d, cy - 7f * d);
+                path.lineTo(cx + 5f * d, cy + 7f * d);
+                path.lineTo(cx, cy + 3.2f * d);
+                path.lineTo(cx - 5f * d, cy + 7f * d);
+                path.close();
+                canvas.drawPath(path, iconPaint);
+            } else {
+                // Translate icon ("번")
+                textPaint.setColor(fg);
+                Paint.FontMetrics fm = textPaint.getFontMetrics();
+                float ty = cy - (fm.ascent + fm.descent) / 2f;
+                canvas.drawText("번", cx, ty, textPaint);
+            }
+        }
     }
 
     private static final class BubbleTouchWindowCallback implements Window.Callback {
         private final Activity activity;
         private final Window.Callback base;
+        private final float density;
         private final float slopPx;
         private final float triggerPx;
         private final float maxSlidePx;
+        private final int badgeSizePx;
+        private SwipeActionBadgeView badgeView;
 
         private TextView activeTv;
         private View slideView;
+        private View boundsView;
         private float downX;
         private float downY;
-        private long downTimeMs;
         private boolean swipingRight;
         private boolean triggered;
-
-        private TextView lastTapTv;
-        private long lastTapUpMs;
 
         BubbleTouchWindowCallback(Activity activity, Window.Callback base) {
             this.activity = activity;
             this.base = base;
-            float d = activity.getResources().getDisplayMetrics().density;
-            this.slopPx = 14f * d;
-            this.triggerPx = 48f * d;
-            this.maxSlidePx = 72f * d;
+            this.density = activity.getResources().getDisplayMetrics().density;
+            this.slopPx = 14f * density;
+            this.triggerPx = 52f * density;
+            this.maxSlidePx = 76f * density;
+            this.badgeSizePx = Math.round(36f * density);
+        }
+
+        private SwipeActionBadgeView getOrCreateBadge() {
+            if (badgeView != null) return badgeView;
+            try {
+                View decor = activity.getWindow().getDecorView();
+                if (decor instanceof FrameLayout) {
+                    badgeView = new SwipeActionBadgeView(activity);
+                    FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(badgeSizePx, badgeSizePx);
+                    lp.gravity = Gravity.TOP | Gravity.START;
+                    ((FrameLayout) decor).addView(badgeView, lp);
+                }
+            } catch (Throwable ignored) {
+            }
+            return badgeView;
+        }
+
+        private void positionBadge(View bubbleView, float slideOffset) {
+            SwipeActionBadgeView badge = getOrCreateBadge();
+            if (badge == null || bubbleView == null) return;
+            int[] loc = new int[2];
+            bubbleView.getLocationInWindow(loc);
+            // Place badge in the revealed space to the left of the bubble (or at left screen margin)
+            float originalLeft = loc[0] - slideOffset;
+            float x = Math.max(12f * density, originalLeft - badgeSizePx - 10f * density);
+            // If bubble is on the far left, reveal badge smoothly inside the left gap
+            if (originalLeft < badgeSizePx + 20f * density) {
+                x = 14f * density;
+            }
+            float y = loc[1] + (bubbleView.getHeight() - badgeSizePx) / 2f;
+            badge.setX(x);
+            badge.setY(y);
+        }
+
+        private void hideBadgeAnimated() {
+            if (badgeView == null) return;
+            final SwipeActionBadgeView b = badgeView;
+            b.animate()
+                .alpha(0f)
+                .scaleX(0.6f)
+                .scaleY(0.6f)
+                .setDuration(140)
+                .withEndAction(() -> b.setVisibility(View.GONE))
+                .start();
         }
 
         @Override
@@ -506,9 +708,8 @@ public final class ChatUxExtension {
             try {
                 String swipeAction = MorpheSettings.getSwipeRightAction();
                 boolean canSwipe = !"off".equals(swipeAction);
-                boolean canDoubleTap = MorpheSettings.isTranslateEnabled();
 
-                if (!canSwipe && !canDoubleTap) {
+                if (!canSwipe) {
                     return base.dispatchTouchEvent(ev);
                 }
 
@@ -516,15 +717,15 @@ public final class ChatUxExtension {
                     case MotionEvent.ACTION_DOWN:
                         activeTv = findBubbleUnder(ev.getRawX(), ev.getRawY());
                         slideView = activeTv != null ? findSlideTarget(activeTv) : null;
+                        boundsView = activeTv != null ? findBubbleBoundsView(activeTv) : null;
                         downX = ev.getRawX();
                         downY = ev.getRawY();
-                        downTimeMs = System.currentTimeMillis();
                         swipingRight = false;
                         triggered = false;
                         return base.dispatchTouchEvent(ev);
 
                     case MotionEvent.ACTION_MOVE:
-                        if (activeTv != null && canSwipe) {
+                        if (activeTv != null) {
                             float dx = ev.getRawX() - downX;
                             float dy = ev.getRawY() - downY;
                             if (!swipingRight && dx > slopPx && dx > Math.abs(dy) * 1.5f) {
@@ -533,13 +734,39 @@ public final class ChatUxExtension {
                                 cancel.setAction(MotionEvent.ACTION_CANCEL);
                                 base.dispatchTouchEvent(cancel);
                                 cancel.recycle();
+
+                                SwipeActionBadgeView b = getOrCreateBadge();
+                                if (b != null) {
+                                    b.animate().cancel();
+                                    b.setState(swipeAction, false);
+                                    b.setAlpha(0f);
+                                    b.setScaleX(0.65f);
+                                    b.setScaleY(0.65f);
+                                    b.setVisibility(View.VISIBLE);
+                                    positionBadge(boundsView != null ? boundsView : slideView, 0f);
+                                }
                             }
                             if (swipingRight && slideView != null) {
-                                float clamped = Math.max(0f, Math.min(maxSlidePx, dx * 0.7f));
+                                float clamped = Math.max(0f, Math.min(maxSlidePx, dx * 0.72f));
                                 slideView.setTranslationX(clamped);
-                                if (clamped >= triggerPx && !triggered) {
+
+                                float progress = Math.max(0f, Math.min(1f, clamped / triggerPx));
+                                boolean nowTriggered = clamped >= triggerPx;
+                                if (nowTriggered && !triggered) {
                                     triggered = true;
                                     slideView.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                                } else if (!nowTriggered && triggered) {
+                                    triggered = false;
+                                }
+
+                                SwipeActionBadgeView b = getOrCreateBadge();
+                                if (b != null) {
+                                    b.setState(swipeAction, triggered);
+                                    b.setAlpha(progress);
+                                    float s = 0.65f + 0.35f * progress;
+                                    b.setScaleX(s);
+                                    b.setScaleY(s);
+                                    positionBadge(boundsView != null ? boundsView : slideView, clamped);
                                 }
                                 return true;
                             }
@@ -549,49 +776,36 @@ public final class ChatUxExtension {
                     case MotionEvent.ACTION_UP:
                         if (swipingRight) {
                             if (slideView != null) {
-                                slideView.animate().translationX(0f).setDuration(150).start();
+                                slideView.animate().translationX(0f).setDuration(170).start();
                             }
+                            hideBadgeAnimated();
                             TextView target = activeTv;
                             boolean fire = triggered;
                             swipingRight = false;
                             triggered = false;
                             activeTv = null;
                             slideView = null;
+                            boundsView = null;
                             if (fire && target != null) {
                                 performCustomBubbleAction(target, swipeAction);
                             }
                             return true;
                         }
-                        if (activeTv != null && canDoubleTap) {
-                            float dist = Math.abs(ev.getRawX() - downX) + Math.abs(ev.getRawY() - downY);
-                            long pressDur = System.currentTimeMillis() - downTimeMs;
-                            if (dist < slopPx * 1.5f && pressDur < 260) {
-                                long now = System.currentTimeMillis();
-                                if (activeTv == lastTapTv && (now - lastTapUpMs) < 380) {
-                                    lastTapTv = null;
-                                    lastTapUpMs = 0;
-                                    TextView target = activeTv;
-                                    activeTv = null;
-                                    slideView = null;
-                                    MAIN.post(() -> toggleTranslation(target));
-                                } else {
-                                    lastTapTv = activeTv;
-                                    lastTapUpMs = now;
-                                }
-                            }
-                        }
                         activeTv = null;
                         slideView = null;
+                        boundsView = null;
                         return base.dispatchTouchEvent(ev);
 
                     case MotionEvent.ACTION_CANCEL:
                         if (swipingRight && slideView != null) {
-                            slideView.animate().translationX(0f).setDuration(150).start();
+                            slideView.animate().translationX(0f).setDuration(170).start();
+                            hideBadgeAnimated();
                         }
                         swipingRight = false;
                         triggered = false;
                         activeTv = null;
                         slideView = null;
+                        boundsView = null;
                         return base.dispatchTouchEvent(ev);
                 }
             } catch (Throwable ignored) {

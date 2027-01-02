@@ -300,7 +300,7 @@ public final class MorpheSettingsDialog {
         MorpheUiKit.addInfoRow(page.container, context, page.palette,
             "패치 버전",
             "Choningo Morphe Patches",
-            "v2.2.4");
+            "v2.2.5");
 
         page.show();
     }
@@ -497,8 +497,8 @@ public final class MorpheSettingsDialog {
             });
 
         MorpheUiKit.addToggle(page.container, context, page.palette,
-            "말풍선 더블탭 번역 토글",
-            "텍스트 말풍선을 두 번 탭하면 원문과 번역문을 바로 전환합니다.",
+            "말풍선 한 줄 번역 버튼",
+            "텍스트 말풍선 아래에 '번역 / 원문' 전환 버튼을 표시합니다. (빠른 리액션과 충돌 없음)",
             MorpheSettings.KEY_TRANSLATE_ENABLED, false);
 
         final String[] langKeys = {"ko", "en", "ja", "zh-CN"};
