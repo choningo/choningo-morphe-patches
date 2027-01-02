@@ -448,12 +448,17 @@ public final class ChatUxExtension {
         }
         for (TextView tv : snapshot) {
             if (tv == null || !tv.isShown() || !tv.isAttachedToWindow()) continue;
-            int w = tv.getWidth();
-            int h = tv.getHeight();
+            View hitView = findSlideTarget(tv);
+            int w = hitView.getWidth();
+            int h = hitView.getHeight();
+            if (w <= 0 || h <= 0) {
+                hitView = tv;
+                w = tv.getWidth();
+                h = tv.getHeight();
+            }
             if (w <= 0 || h <= 0) continue;
-            tv.getLocationOnScreen(loc);
-            // Expand hit area slightly (8dp) to cover bubble padding cleanly
-            float pad = 8f * tv.getResources().getDisplayMetrics().density;
+            hitView.getLocationOnScreen(loc);
+            float pad = 16f * tv.getResources().getDisplayMetrics().density;
             if (rawX >= loc[0] - pad && rawX <= loc[0] + w + pad &&
                 rawY >= loc[1] - pad && rawY <= loc[1] + h + pad) {
                 return tv;

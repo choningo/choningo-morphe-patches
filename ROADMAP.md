@@ -3,7 +3,8 @@
 > **Target App**: KakaoTalk (`com.kakao.talk`) `v26.11.1`
 > **Framework**: Morphe Patcher `2.6.0` (Android `minSdk 26`, `compileSdk 36`)
 > **Repository**: `https://github.com/choningo/choningo-morphe-patches`
-> **Current Released Version**: `v2.2.2`
+> **Current Released Version**: `v2.2.3`
+> **Direct ADB Deploy**: `scratch\Morphe.p12` 서명 + 원본 `.apkm` 병합으로 PC에서 `adb install -r` 즉시 덮어쓰기·실기기 검증 가능!
 > **Patch Granularity Rule**: 모든 개별 기능은 Morphe Manager에서 **각각 독립된 패치 항목**으로 개별 선택 가능하게 분리하며, 적용된 패치는 카카오톡 `설정 > Morphe`에서 실시간 ON/OFF 및 세부 커스터마이징 지원.
 
 ---

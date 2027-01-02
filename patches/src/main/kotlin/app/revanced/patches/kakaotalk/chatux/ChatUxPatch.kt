@@ -46,6 +46,20 @@ internal object MediaAutoDownloadCheckFingerprint : Fingerprint(
     },
 )
 
+internal object ViewHolderMainBindDispatcherFingerprint : Fingerprint(
+    returnType = "V",
+    custom = { method, classDef ->
+        method.name == "j0" &&
+            method.parameterTypes.size == 1 &&
+            method.implementation?.instructions?.any { insn ->
+                insn.opcode == Opcode.INVOKE_VIRTUAL &&
+                    insn.getReference<MethodReference>()?.name == "d1" &&
+                    insn.getReference<MethodReference>()?.parameterTypes?.isEmpty() == true
+            } == true &&
+            classDef.sourceFile == "ViewHolder.kt"
+    },
+)
+
 internal object ChatLogViewHolderBindDispatcherFingerprint : Fingerprint(
     returnType = "V",
     custom = { method, classDef ->
@@ -125,22 +139,27 @@ internal val chatBubbleHookPatch = patch {
     extendWith("extensions/kakaotalk.mpe")
 
     execute {
-        val bindMethod = ChatLogViewHolderBindDispatcherFingerprint.method
-        val d1CallIdx = bindMethod.instructions.indexOfFirst { insn ->
-            insn.opcode == Opcode.INVOKE_VIRTUAL &&
-                insn.getReference<MethodReference>()?.name == "d1" &&
-                insn.getReference<MethodReference>()?.parameterTypes?.isEmpty() == true
+        // Hook BOTH main bind (ViewHolder.j0) and payload bind (ChatLogViewHolder.k0) right after d1()
+        listOf(
+            ViewHolderMainBindDispatcherFingerprint.method,
+            ChatLogViewHolderBindDispatcherFingerprint.method,
+        ).forEach { bindMethod ->
+            val d1CallIdx = bindMethod.instructions.indexOfFirst { insn ->
+                insn.opcode == Opcode.INVOKE_VIRTUAL &&
+                    insn.getReference<MethodReference>()?.name == "d1" &&
+                    insn.getReference<MethodReference>()?.parameterTypes?.isEmpty() == true
+            }
+            if (d1CallIdx == -1) {
+                throw PatchException("Could not find d1() call in ${bindMethod.definingClass}->${bindMethod.name}")
+            }
+            val thisReg = (bindMethod.instructions[d1CallIdx] as FiveRegisterInstruction).registerC
+            bindMethod.addInstructions(
+                d1CallIdx + 1,
+                """
+                    invoke-static {v$thisReg}, $CHAT_UX_EXT_CLASS->onChatLogViewHolderBound(Ljava/lang/Object;)V
+                """.trimIndent(),
+            )
         }
-        if (d1CallIdx == -1) {
-            throw PatchException("Could not find d1() call in ChatLogViewHolder.k0()")
-        }
-        val thisReg = (bindMethod.instructions[d1CallIdx] as FiveRegisterInstruction).registerC
-        bindMethod.addInstructions(
-            d1CallIdx + 1,
-            """
-                invoke-static {v$thisReg}, $CHAT_UX_EXT_CLASS->onChatLogViewHolderBound(Ljava/lang/Object;)V
-            """.trimIndent(),
-        )
     }
 }
 
